@@ -1,0 +1,3 @@
+body { margin: 0; background: #20242b; color: #dde; font: 13px monospace; }
+canvas { display: block; }
+pre { position: absolute; top: 4px; left: 8px; margin: 0; }
