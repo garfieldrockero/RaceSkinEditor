@@ -4,8 +4,8 @@
 - Origen: ZIP «Source code» de la release oficial de GitHub, descargado por la persona: `three.js-r187.zip`.
   - sha256 del ZIP: `43c141f4179f1d7b6aad9940ec949f139274b100992ce7bf6e0ed8cbdfb8f509`.
   - Commit en el comentario del ZIP (`git archive`): `7e89746a687bb88271253698fa108b1dd59825d0`.
-  - **Pendiente**: contrastarlo con el tag con `git ls-remote https://github.com/mrdoob/three.js 'refs/tags/r187^{}'`
-    y revisar los avisos de seguridad del repositorio. Requiere red; lo hace la persona.
+  - **Contrastado el 15-12-2026** con `git ls-remote https://github.com/mrdoob/three.js 'refs/tags/r187^{}'`, que da
+    ese mismo commit (objeto del tag anotado: `456a78fd22f4ce11d929fd62c8579b83be06008a`).
 - Sin npm ni CDN. Solo se extrajeron estos ficheros, sin minificar y con sus rutas relativas.
 - Auditados dos veces el 15-12-2026 por `revisor-seguridad` (Sonnet), la segunda con la skill `security-audit`, y
   comprobados por Claude.
