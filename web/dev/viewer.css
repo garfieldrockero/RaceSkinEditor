@@ -1,0 +1,26 @@
+html, body {
+  margin: 0;
+  block-size: 100%;
+  background: #14171b;
+  color: #e8ebef;
+  font: 13px system-ui, sans-serif;
+}
+
+#stage {
+  inline-size: 100%;
+  block-size: 100vh;
+}
+
+#view {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+#info {
+  position: fixed;
+  inset-block-start: 8px;
+  inset-inline-start: 8px;
+  margin: 0;
+  pointer-events: none;
+}
