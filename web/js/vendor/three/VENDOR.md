@@ -1,0 +1,33 @@
+# Three.js vendorizado
+
+- Versión: **r187** (`package.json` 0.187.0), licencia MIT (`LICENSE`).
+- Origen: ZIP «Source code» de la release oficial de GitHub, descargado por la persona: `three.js-r187.zip`.
+  - sha256 del ZIP: `43c141f4179f1d7b6aad9940ec949f139274b100992ce7bf6e0ed8cbdfb8f509`.
+- Sin npm ni CDN. Solo se extrajeron estos ficheros, sin minificar y con sus rutas relativas.
+- Auditados el 15-12-2026 por `revisor-seguridad` (Sonnet) y comprobados por Claude.
+  - Veredicto: **APTO**, con la CSP del proyecto sin relajar.
+  - No usan `eval`, `Function`, `import()` dinámico, workers, `WebSocket`, `sendBeacon`, `postMessage`, `innerHTML` ni
+    almacenamiento.
+  - `fetch` solo se usa en `FileLoader` e `ImageBitmapLoader`, con URLs que pasa la aplicación.
+- **No se modifican a mano.** Para actualizar se repite el proceso con una release nueva: extraer, auditar y anotar.
+
+| Fichero | sha256 |
+|---|---|
+| build/three.core.js | `613e370f76638fdef83926642bf256dc9615684922de1ce1f63a8583e5d78578` |
+| build/three.module.js | `104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341` |
+| examples/jsm/controls/OrbitControls.js | `e7fca2fe9e7670a828af9b28084669a5909445b7f36f1f26cee9bf8f2961c32c` |
+| examples/jsm/environments/RoomEnvironment.js | `55f466192cc84298755a424c5e040345006b2ee1455589b3b54126c2ea4123f4` |
+| examples/jsm/loaders/GLTFLoader.js | `532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1` |
+| examples/jsm/utils/BufferGeometryUtils.js | `7bda2a8ba836b2bcf67cb938d4b9e1bb5d1b1bc616817103ed858c0b58296ce7` |
+| examples/jsm/utils/SkeletonUtils.js | `b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f` |
+| LICENSE | `8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc` |
+
+Cómo se usa (requisitos que salen de la auditoría):
+
+- Importmap, el único script en línea, cuyo hash va en `script-src`:
+  `{"imports":{"three":"/js/vendor/three/build/three.module.js"}}`.
+- El GLB lleva el buffer en el chunk BIN, sin imágenes embebidas ni URIs `data:`/`blob:`: así `connect-src 'self'`
+  no se relaja.
+- Las texturas son `CanvasTexture` de la página.
+- `OrbitControls` registra `keydown` en el documento en fase de captura: hay que comprobar que no choca con los atajos
+  del editor.
