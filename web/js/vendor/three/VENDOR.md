@@ -3,8 +3,13 @@
 - Versión: **r187** (`package.json` 0.187.0), licencia MIT (`LICENSE`).
 - Origen: ZIP «Source code» de la release oficial de GitHub, descargado por la persona: `three.js-r187.zip`.
   - sha256 del ZIP: `43c141f4179f1d7b6aad9940ec949f139274b100992ce7bf6e0ed8cbdfb8f509`.
+  - Commit en el comentario del ZIP (`git archive`): `7e89746a687bb88271253698fa108b1dd59825d0`.
+  - **Pendiente**: contrastarlo con el tag con `git ls-remote https://github.com/mrdoob/three.js 'refs/tags/r187^{}'`
+    y revisar los avisos de seguridad del repositorio. Requiere red; lo hace la persona.
 - Sin npm ni CDN. Solo se extrajeron estos ficheros, sin minificar y con sus rutas relativas.
-- Auditados el 15-12-2026 por `revisor-seguridad` (Sonnet) y comprobados por Claude.
+- Auditados dos veces el 15-12-2026 por `revisor-seguridad` (Sonnet), la segunda con la skill `security-audit`, y
+  comprobados por Claude.
+  - También se comparó `build/` con `src/` del ZIP: solo hay residuos de rollup, sin código inyectado.
   - Veredicto: **APTO**, con la CSP del proyecto sin relajar.
   - No usan `eval`, `Function`, `import()` dinámico, workers, `WebSocket`, `sendBeacon`, `postMessage`, `innerHTML` ni
     almacenamiento.
@@ -29,5 +34,12 @@ Cómo se usa (requisitos que salen de la auditoría):
 - El GLB lleva el buffer en el chunk BIN, sin imágenes embebidas ni URIs `data:`/`blob:`: así `connect-src 'self'`
   no se relaja.
 - Las texturas son `CanvasTexture` de la página.
-- `OrbitControls` registra `keydown` en el documento en fase de captura: hay que comprobar que no choca con los atajos
-  del editor.
+- Firefox 98 o posterior y Chrome usan `ImageBitmapLoader` (`fetch`), así que una imagen embebida en el GLB no
+  cargaría con `connect-src 'self'`. Es una razón más para el GLB sin imágenes, y hay que comprobarlo con un test.
+- No se llama a `setDRACOLoader`, `setKTX2Loader`, `setMeshoptDecoder` ni `listenToKeyEvents`.
+  - `listenToKeyEvents` captura las flechas con `preventDefault` y chocaría con los atajos.
+  - El `keydown` por defecto de `OrbitControls` es pasivo y solo mira la tecla Control: no interfiere.
+- No se aceptan GLB del usuario: `GLTFLoader` reserva memoria según el `count` del JSON, sin tope.
+- Los nombres de nodo y material solo llegan a la interfaz con `textContent`, y se guardan en `Map`, no como claves
+  de un `{}`.
+- Al pintar sobre el 3D, `controls.enabled = false`, porque los dos usan `pointerdown` en el mismo canvas.
