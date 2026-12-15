@@ -1,0 +1,83 @@
+/* Tokens de diseño. Es el único fichero donde se escriben colores. */
+:root {
+  color-scheme: dark;
+
+  /* Superficies, de la más profunda a la más cercana */
+  --surface-canvas: #101215;
+  --surface-sunken: #14171b;
+  --surface-app: #171a1f;
+  --surface-panel: #1e2227;
+  --surface-raised: #262b32;
+  --surface-hover: #2d333b;
+  --scrim: rgb(16 18 21 / 0.72);
+
+  /* Bordes */
+  --border: #3b424c;
+  --border-strong: #737e8d;
+
+  /* Texto */
+  --text: #e8ebef;
+  --text-muted: #a3acb7;
+  --text-disabled: #7d8793;
+
+  /* Acento: solo selección, activo y foco */
+  --accent: #6cb4ff;
+  --accent-hover: #8cc4ff;
+  --accent-press: #5aa3ee;
+  --accent-bg: #1c3b5f;
+  --on-accent: #08192b;
+  --focus: #6cb4ff;
+
+  /* Estado */
+  --danger: #ff7b7b;
+  --warn: #e8bb4e;
+  --ok: #52c98f;
+
+  /* Guías de la plantilla */
+  --guide-wire: #e8ebef;
+  --guide-mask: #e8bb4e;
+  --guide-numbers: #52c98f;
+  --guide-sponsors: #c59bff;
+  --guide-mandatory: #ff7b7b;
+
+  /* Datos de ejemplo de la maqueta (se quitan cuando haya coche real) */
+  --demo-paint-1: #d7263d;
+  --demo-paint-2: #f4f4f2;
+  --demo-paint-3: #1b1f27;
+  --demo-glass: #2a3340;
+  --demo-tire: #0b0c0e;
+
+  /* Tipografía */
+  --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans", Cantarell, "Helvetica Neue", Arial, sans-serif;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+
+  /* Espaciado (rejilla de 4 px) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+
+  /* Radios y sombras */
+  --r-sm: 3px;
+  --r-md: 5px;
+  --r-lg: 8px;
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
+
+  /* Movimiento */
+  --dur: 120ms;
+  --dur-slow: 180ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Tamaños */
+  --hit: 32px;
+  --icon-md: 18px;
+  --icon-lg: 22px;
+  --toolbar-w: 48px;
+  --side-w: 320px;
+  --header-h: 48px;
+  --status-h: 36px;
+}
