@@ -33,3 +33,4 @@ conventionalCommits.md
 # Python
 __pycache__/
 *.pyc
+tools/explore/
