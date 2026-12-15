@@ -1,0 +1,35 @@
+# Sistema
+.DS_Store
+Thumbs.db
+*~
+
+# Material de iRacing: nunca al repositorio (modelos, plantillas y todo lo extraído)
+*.dat
+*.zip
+*.psd
+*.mip
+*.tga
+web/models/
+web/templates/
+out/
+
+# Todo lo de IA no se publica (como en IracingApp)
+CLAUDE.md
+AGENTS.md
+opencode.json
+.claude/
+.opencode/
+docs/
+revisiones/
+tareas/
+FASES.md
+conventionalCommits.md
+
+# Secretos
+.env
+.env.*
+*.token
+
+# Python
+__pycache__/
+*.pyc
