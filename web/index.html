@@ -82,16 +82,24 @@
 </main>
 
 <aside class="side" aria-label="Paneles">
+  <div class="tabs" role="tablist" aria-label="Paneles">
+    <button type="button" class="tab" role="tab" id="tab-design" data-tab="design" aria-controls="panel-design" aria-selected="false" tabindex="-1">Diseño</button>
+    <button type="button" class="tab" role="tab" id="tab-layers" data-tab="layers" aria-controls="panel-layers" aria-selected="true">Capas</button>
+  </div>
+  <div id="panel-design" class="tab-panel design-panel" role="tabpanel" aria-labelledby="tab-design" hidden>
+    <div data-field="gallery"></div>
+  </div>
+  <div id="panel-layers" class="tab-panel" role="tabpanel" aria-labelledby="tab-layers">
   <section id="layers-panel" class="panel panel-grow" aria-labelledby="layers-title">
     <div class="panel-head">
       <h2 class="panel-title" id="layers-title">Capas</h2>
       <div class="seg" role="group" aria-label="Mapa que se edita">
         <button type="button" class="seg-btn" data-map="paint" aria-pressed="true">Pintura</button>
-        <button type="button" class="seg-btn" data-map="spec" aria-pressed="false">Spec</button>
+        <button type="button" class="seg-btn" data-map="spec" aria-pressed="false">Acabado</button>
       </div>
       <button type="button" class="btn btn-icon btn-ghost" data-layer-action="add" popovertarget="add-menu" aria-label="Añadir capa" title="Añadir capa"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-plus"></use></svg></button>
     </div>
-    <p class="panel-hint" data-field="spec-hint" hidden>Rojo: metal. Verde: rugosidad. Azul: barniz.</p>
+    <p class="panel-hint" data-field="spec-hint" hidden>Cómo brilla cada zona. Color del mapa: rojo metal, verde rugosidad, azul barniz.</p>
     <ol id="layer-list" class="layer-list" aria-label="Lista de capas, de arriba abajo"></ol>
     <div class="panel-foot btn-group" role="group" aria-label="Acciones de la capa seleccionada">
       <button type="button" class="btn btn-icon btn-ghost" data-layer-action="duplicate" aria-label="Duplicar capa" title="Duplicar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-copy"></use></svg></button>
@@ -102,9 +110,14 @@
   </section>
   <section id="props-panel" class="panel" aria-labelledby="props-title">
     <div class="panel-head"><h2 class="panel-title" id="props-title">Propiedades</h2></div>
-    <div class="props-body" data-field="tool-options" hidden></div>
-    <div class="props-body" data-field="props-body"></div>
+    <div class="props-scroll">
+      <p class="layer-3d-note" data-field="layer-3d" role="status"></p>
+      <div class="props-body" data-field="finish-panel" hidden></div>
+      <div class="props-body" data-field="tool-options" hidden></div>
+      <div class="props-body" data-field="props-body"></div>
+    </div>
   </section>
+  </div>
 </aside>
 
 <footer id="statusbar" class="statusbar">
@@ -127,6 +140,7 @@
   <h2 id="guides-menu-title" class="menu-title">Guías (no se exportan)</h2>
   <div class="guide-list" data-field="guide-list"></div>
   <div data-field="guide-opacity"></div>
+  <button type="button" class="btn" data-action="uncovered" aria-pressed="true" title="Rayar en la plantilla lo que no sale en 3D" disabled>Zonas sin 3D</button>
 </div>
 <input id="image-file" type="file" accept="image/png,image/jpeg" hidden>
 <input id="project-file" type="file" accept=".skinproj" hidden>

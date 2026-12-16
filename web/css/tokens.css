@@ -41,6 +41,10 @@
   --guide-mandatory: #ff7b7b;
   --guide-decal: #5fd4d6;
 
+  /* Zonas de la plantilla que no salen en 3D: velo y rayas */
+  --uncovered-wash: rgb(16 18 21 / 0.35);
+  --uncovered-hatch: rgb(232 235 239 / 0.45);
+
   /* Tipografía */
   --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans", Cantarell, "Helvetica Neue", Arial, sans-serif;
   --fs-xs: 12px;

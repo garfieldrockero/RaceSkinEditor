@@ -30,11 +30,16 @@ import { bindDialogs, bindExport, bindImport, confirmDialog, fillCarList } from 
 import { setText, token } from './ui/dom.js';
 import { createAlerts } from './ui/alerts.js';
 import { rangeNumber } from './ui/range-number.js';
+import { createSideTabs } from './ui/side-tabs.js';
+import { createDesignTab } from './ui/design-tab.js';
+import { createCoverageView } from './ui/coverage-view.js';
+import { createFinishActions } from './ui/finish-actions.js';
+import { FINISHES } from './editor/finishes.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
-// En el spec los canales son metal (R), rugosidad (G) y barniz (B).
-const SPEC_COLORS = ['#cc3300', '#00b400', '#00ffff'];
+// Colores de las capas nuevas en el mapa de acabado (spec): mate, cromo y brillo.
+const SPEC_COLORS = ['matte', 'chrome', 'gloss'].map((id) => FINISHES.find((finish) => finish.id === id).color);
 const ADDABLE = ['fill', 'rect', 'ellipse', 'stripes', 'gradient', 'text', 'pattern', 'image'];
 const DEFAULT_NAME = 'Diseño sin título';
 const OLD_DEFAULT_NAME = 'Livery sin título'; // nombre por defecto de versiones anteriores, ya recordado
@@ -54,7 +59,6 @@ const canvas2d = document.querySelector('#view-2d canvas');
 const pane3d = document.getElementById('view-3d');
 const pane2d = document.getElementById('view-2d');
 const propsBody = document.querySelector('[data-field="props-body"]');
-const coverageNote = document.querySelector('[data-field="coverage"]');
 const error3d = document.querySelector('[data-field="viewer-error"]');
 const imageInput = document.getElementById('image-file');
 const carDialog = document.getElementById('dlg-car');
@@ -103,7 +107,7 @@ let loadingDoc = false;
 // Resumen para las pruebas automáticas.
 const app = {
   ready: false, car: null, layers: 0, specLayers: 0, revision: 0, errors: [], warnings: [],
-  verifyExport, specHasAlpha: false, autosaves: 0,
+  verifyExport, specHasAlpha: false, autosaves: 0, coverage3d: null, coverageMs: null,
 };
 window.__app = app;
 
@@ -195,6 +199,7 @@ function addLayer(type) {
   }
   const colors = store.getState().target === 'spec' ? SPEC_COLORS : PAINT_COLORS;
   const layer = { type, props: defaultProps(type, car.paintSize, colors) };
+  tabs.show('layers');
   if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${LAYER_TYPE_NAMES.get(type)}`);
 }
 
@@ -216,6 +221,7 @@ function placeImage(image, fileName, mode = 'layer') {
   } while (doc.assets.has(`a${assetCount}`));
   const id = `a${assetCount}`;
   const name = fileName.slice(0, 200);
+  tabs.show('layers');
   const size = car.paintSize;
   // Una imagen del tamaño de la plantilla va tal cual; las demás caben en media, centradas y sin ampliar.
   const full = mode === 'base' || (image.width === size && image.height === size);
@@ -271,7 +277,7 @@ function setTarget(target) {
   dispatch({ type: 'setTarget', target });
   const top = layersOf(store.getState()).at(-1);
   if (top) dispatch({ type: 'select', id: top.id });
-  say(target === 'paint' ? 'Editando el mapa de pintura' : 'Editando el mapa spec');
+  say(target === 'paint' ? 'Editando el mapa de pintura' : 'Editando el acabado');
 }
 
 function undo() {
@@ -373,6 +379,48 @@ const propsPanel = createPropsPanel(propsBody, {
   patch: (id, patch, gesture) => dispatch({ type: 'updateLayer', id, patch, coalesce: gesture }),
   fonts: FONTS.map((font) => font.id),
   getPatterns: () => template?.patterns ?? [],
+  finish: {
+    options: FINISHES,
+    isPaint: (id) => store.getState().doc.layers.some((layer) => layer.id === id),
+    of: (id) => finishActions.finishOf(id),
+    apply: (layer, id) => {
+      if (!paintTool.busy()) finishActions.apply(layer, id);
+    },
+  },
+});
+
+const tabs = createSideTabs(document.querySelector('[role="tablist"]'));
+
+const designTab = createDesignTab(document.querySelector('[data-field="gallery"]'), {
+  getStore: () => store,
+  defaultColors: PAINT_COLORS,
+  isReady: () => app.ready && !paintTool.busy(),
+  dispatch,
+  showPaint: () => setTarget('paint'),
+  say,
+});
+
+const finishBox = document.querySelector('[data-field="finish-panel"]');
+const finishActions = createFinishActions(finishBox, {
+  getStore: () => store,
+  isReady: () => app.ready && !paintTool.busy(),
+  getSelected: selectedLayer,
+  dispatch,
+  brushing: () => brushing(),
+  setBrushColor: (color) => {
+    paintTool.options.color = color;
+    toolOptions.sync();
+  },
+  say,
+  fail,
+});
+
+const measureText = createTextMeasurer();
+const coverage = createCoverageView({
+  note: document.querySelector('[data-field="coverage"]'),
+  toggle: document.querySelector('[data-action="uncovered"]'),
+  warning: document.querySelector('[data-field="layer-3d"]'),
+  redraw: () => view2d.requestDraw(),
 });
 
 function renderPanels() {
@@ -391,10 +439,16 @@ function renderPanels() {
     onSelect: (id) => dispatch({ type: 'select', id }),
     onToggleVisible: (id) => toggle(id, 'visible'),
     onToggleLock: (id) => toggle(id, 'locked'),
-  });
+  }, { factory: state.target === 'spec' });
 
   const layer = selectedLayer();
   propsPanel.update(layer);
+  designTab.update(state.doc);
+  finishBox.hidden = state.target !== 'spec';
+  if (state.target === 'spec') finishActions.update();
+  coverage.warn(PAINT_TOOLS.has(toolId) ? null : layer, {
+    size: car.paintSize, mirrorC: mirrorAxis(), measureText, assets: state.doc.assets,
+  });
   renderSymmetry();
   const index = list.indexOf(layer);
   layerButtons.get('duplicate').disabled = !layer;
@@ -461,7 +515,7 @@ const transformTool = createTransformTool({
   patch: (id, props, gesture) => dispatch({ type: 'updateLayer', id, patch: { props }, coalesce: gesture }),
   undo: () => store.undo(),
   say,
-  measureText: createTextMeasurer(),
+  measureText,
 });
 
 const TOOL_HINTS = {
@@ -480,9 +534,10 @@ function setTool(id) {
   setActiveTool(toolbar, id);
   toolOptions.show(id);
   propsBody.hidden = painting;
+  if (painting) tabs.show('layers'); // ahí están las opciones de la herramienta
   pane2d.classList.toggle('is-painting', painting);
   pane3d.classList.toggle('is-painting', painting);
-  if (store) renderSymmetry();
+  if (store) renderPanels();
   view2d.requestDraw();
   say(TOOL_HINTS[id]);
 }
@@ -521,6 +576,8 @@ const view2d = createView2D(canvas2d, {
   getScene: () => {
     if (!car || !compositors || !store) return null;
     const overlays = [];
+    const hatch = coverage.overlay();
+    if (hatch) overlays.push({ image: hatch, alpha: 1 });
     for (const guide of GUIDES) {
       const file = template.fileOf(guide.id);
       if (!file || !guideState.get(guide.id)) continue;
@@ -778,6 +835,9 @@ async function openCar(entry, incoming = null) {
     const recovered = incoming ? null : autosaved;
     if (token !== loadToken) return false;
 
+    coverage.clear();
+    app.coverage3d = null;
+    app.coverageMs = null;
     car = entry;
     template = nextTemplate;
     const options = { size: entry.paintSize, getTemplateImage: template.get, mirrorAxis: mirrorAxis() };
@@ -795,6 +855,9 @@ async function openCar(entry, incoming = null) {
     compose();
     view2d.fit();
     renderGuideButtons();
+    designTab.load(entry.template, template.patterns);
+    designTab.update(store.getState().doc);
+    tabs.show(incoming || recovered || PAINT_TOOLS.has(toolId) ? 'layers' : 'design');
     setText(document, 'car-name', entry.name);
     exportForm.reset(recall(`ownNumber.${entry.key}`) === '1');
     renderStatus(statusbar, { size: { w: entry.paintSize, h: entry.paintSize } });
@@ -802,7 +865,6 @@ async function openCar(entry, incoming = null) {
     app.car = entry.key;
     app.specHasAlpha = Boolean(template.fileOf('specAlpha'));
 
-    coverageNote.hidden = true;
     if (viewer) {
       viewer.setPaintSource(compositors.paint.canvas);
       viewer.setSpecSource(compositors.spec.canvas);
@@ -810,10 +872,11 @@ async function openCar(entry, incoming = null) {
         await viewer.loadCar(entry);
         if (token !== loadToken) return false;
         error3d.hidden = true;
-        if (entry.partial) {
-          coverageNote.textContent =
-            `En 3D se ve el ${Math.round(entry.coverage * 100)} % de la plantilla; el resto, en la vista 2D.`;
-          coverageNote.hidden = false;
+        const seen = coverage.load(viewer, entry);
+        if (seen) {
+          app.coverage3d = seen.fraction;
+          app.coverageMs = seen.ms;
+          renderPanels(); // el aviso de la capa seleccionada ya puede calcularse
         }
       } catch (e) {
         if (token !== loadToken) return false;
@@ -1016,7 +1079,10 @@ function bindGuidesMenu() {
 }
 
 function bindEmptyPanel() {
-  emptyPanel.querySelector('[data-empty="design"]').addEventListener('click', () => addLayer('pattern'));
+  emptyPanel.querySelector('[data-empty="design"]').addEventListener('click', () => {
+    tabs.show('design');
+    designTab.focus();
+  });
   emptyPanel.querySelector('[data-empty="background"]').addEventListener('click', () => addLayer('fill'));
 }
 

@@ -21,7 +21,8 @@ function signatureOf(layer) {
   return [layer.id, layer.type, layer.locked, p.stops?.length ?? '', p.colors?.length ?? ''].join('|');
 }
 
-// createPropsPanel(body, { getLayer(), patch(id, patch, gesture), fonts: [id], getPatterns(): [n] })
+// createPropsPanel(body, { getLayer(), patch(id, patch, gesture), fonts: [id], getPatterns(): [n],
+//     finish?: { options: [{ id, label, color }], isPaint(id), of(id), apply(layer, id) } })
 //   -> { update(layer) }
 export function createPropsPanel(body, api) {
   let signature = null;
@@ -236,6 +237,40 @@ export function createPropsPanel(body, api) {
     ]],
   ]);
 
+  // Copia de la capa en el mapa de acabado. Pulsar el acabado marcado lo vuelve a copiar.
+  function finishGroup(layer) {
+    const options = [{ id: 'none', label: 'Ninguno' }, ...api.finish.options];
+    const buttons = options.map((option) => {
+      const swatch = h('span', { class: 'finish-swatch', 'aria-hidden': 'true' });
+      if (option.color) swatch.style.setProperty('--swatch', option.color);
+      return h('button', {
+        type: 'button',
+        class: 'btn finish-btn',
+        'aria-label': `Acabado de esta capa: ${option.label}`,
+        'aria-pressed': 'false',
+        data: { finish: option.id },
+        on: {
+          click: () => {
+            const current = api.getLayer();
+            if (current) api.finish.apply(current, option.id);
+          },
+        },
+      }, swatch, h('span', { class: 'finish-label', text: option.label }));
+    });
+    syncers.push((current) => {
+      const active = api.finish.of(current.id);
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.finish === active));
+    });
+    const hint = uid('prop');
+    return h('fieldset', { class: 'prop-group', 'aria-describedby': hint },
+      h('legend', { class: 'prop-legend', text: 'Acabado de esta capa' }),
+      h('div', { class: 'finish-list' }, ...buttons),
+      h('p', {
+        class: 'hint', id: hint,
+        text: 'Es una copia: si mueves la capa, vuelve a aplicar el acabado.',
+      }));
+  }
+
   function build(layer) {
     syncers = [];
     if (!layer) {
@@ -265,6 +300,7 @@ export function createPropsPanel(body, api) {
         ? h('fieldset', { class: 'prop-group', disabled: layer.locked },
           h('legend', { class: 'prop-legend', text: 'Contenido' }), ...content)
         : null,
+      api.finish?.isPaint(layer.id) ? finishGroup(layer) : null,
       general,
     ];
     body.replaceChildren(...groups.filter(Boolean));

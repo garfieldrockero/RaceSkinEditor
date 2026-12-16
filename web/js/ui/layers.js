@@ -5,16 +5,27 @@ export const LAYER_ICONS = new Map([
   ['text', 'text'], ['image', 'image'], ['pattern', 'grid'], ['raster', 'brush'],
 ]);
 
-// renderLayerList(list, layers, handlers)
+// renderLayerList(list, layers, handlers, { factory })
+//   factory: añade abajo la fila fija «Acabado de fábrica», que no es una capa.
 //   layers   = [{ id, name, type, meta, visible, locked, swatch, selected }], de arriba abajo
 //   handlers = { onSelect(id), onToggleVisible(id), onToggleLock(id) }
-export function renderLayerList(list, layers, handlers) {
+function factoryRow() {
+  return h('li', { class: 'layer layer-factory' },
+    h('span', { class: 'layer-factory-lock' }, icon('lock')),
+    h('span', { class: 'layer-main' },
+      h('span', { class: 'layer-thumb' }, icon('fill')),
+      h('span', { class: 'layer-text' },
+        h('span', { class: 'layer-name', text: 'Acabado de fábrica' }),
+        h('span', { class: 'layer-meta', text: 'Siempre debajo, no se edita' }))));
+}
+
+export function renderLayerList(list, layers, handlers, { factory = false } = {}) {
   keepFocus(list, () => {
-    if (layers.length === 0) {
+    if (layers.length === 0 && !factory) {
       list.replaceChildren(h('li', { class: 'prop-empty layer-empty', text: 'No hay capas. Añade una con el botón +.' }));
       return;
     }
-    list.replaceChildren(...layers.map((layer) => {
+    const rows = layers.map((layer) => {
       const thumb = h('span', { class: 'layer-thumb' }, icon(LAYER_ICONS.get(layer.type) ?? 'layers'));
       if (layer.swatch) thumb.style.setProperty('--thumb', layer.swatch);
 
@@ -51,7 +62,8 @@ export function renderLayerList(list, layers, handlers) {
         data: { focusKey: `layer:${layer.id}:lock` },
         on: { click: () => handlers.onToggleLock(layer.id) },
       }, icon(layer.locked ? 'lock' : 'unlock')));
-    }));
+    });
+    list.replaceChildren(...rows, ...(factory ? [factoryRow()] : []));
   });
 }
 
