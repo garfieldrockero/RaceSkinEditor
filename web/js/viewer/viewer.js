@@ -62,6 +62,8 @@ export function createViewer(container) {
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const hits = [];
+  const spherical = new THREE.Spherical();
+  const sphericalOffset = new THREE.Vector3();
 
   // One entry per texture kind; `texture` wraps the canvas owned by the editor.
   const sources = {
@@ -250,6 +252,74 @@ export function createViewer(container) {
     return { u, v, x: u * width, y: v * height };
   }
 
+  function getPaintUVs() {
+    if (!car) return new Float32Array(0);
+    let count = 0;
+    for (const mesh of car.paintables) {
+      const geometry = mesh.geometry;
+      const uv = geometry.getAttribute('uv');
+      if (!uv) continue;
+      const index = geometry.getIndex();
+      const total = index ? index.count : uv.count;
+      count += total - (total % 3);
+    }
+    const uvs = new Float32Array(count * 2);
+    let offset = 0;
+    for (const mesh of car.paintables) {
+      const geometry = mesh.geometry;
+      const uv = geometry.getAttribute('uv');
+      if (!uv) continue;
+      const index = geometry.getIndex();
+      const total = index ? index.count : uv.count;
+      const end = total - (total % 3);
+      for (let i = 0; i < end; i += 1) {
+        const vertex = index ? index.getX(i) : i;
+        uvs[offset] = uv.getX(vertex);
+        uvs[offset + 1] = uv.getY(vertex);
+        offset += 2;
+      }
+    }
+    return uvs;
+  }
+
+  function getPaintParts() {
+    if (!car) return [];
+    return car.paintables.map((mesh) => mesh.name || mesh.parent?.name || '');
+  }
+
+  function applyOrbit() {
+    sphericalOffset.setFromSpherical(spherical).add(controls.target);
+    camera.position.copy(sphericalOffset);
+    camera.lookAt(controls.target);
+    framed = false;
+    rig.cancel();
+    controls.update();
+    requestRender();
+  }
+
+  function orbitBy(dAzimuthDeg, dPolarDeg) {
+    if (!Number.isFinite(dAzimuthDeg) || !Number.isFinite(dPolarDeg)) return;
+    spherical.setFromVector3(sphericalOffset.copy(camera.position).sub(controls.target));
+    spherical.theta += THREE.MathUtils.degToRad(dAzimuthDeg);
+    spherical.phi = THREE.MathUtils.clamp(
+      spherical.phi + THREE.MathUtils.degToRad(dPolarDeg),
+      0.01,
+      Math.PI - 0.01,
+    );
+    applyOrbit();
+  }
+
+  function zoomBy(factor) {
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    spherical.setFromVector3(sphericalOffset.copy(camera.position).sub(controls.target));
+    spherical.radius = THREE.MathUtils.clamp(
+      spherical.radius / factor,
+      controls.minDistance,
+      controls.maxDistance,
+    );
+    applyOrbit();
+  }
+
   function resize() {
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
@@ -328,6 +398,10 @@ export function createViewer(container) {
     markDirty,
     setView,
     pickUV,
+    getPaintUVs,
+    getPaintParts,
+    orbitBy,
+    zoomBy,
     setOrbitEnabled: (enabled) => {
       controls.enabled = !!enabled;
     },
