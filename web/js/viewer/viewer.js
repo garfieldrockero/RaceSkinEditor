@@ -5,7 +5,15 @@ import { OrbitControls } from '../vendor/three/examples/jsm/controls/OrbitContro
 import { GLTFLoader } from '../vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from '../vendor/three/examples/jsm/environments/RoomEnvironment.js';
 import { createCameraRig, isView } from './camera.js';
-import { applyPaintMaps, createPaintMaterial, createSilhouetteMaterial, neutralMaterial } from './materials.js';
+import {
+  applyPaintMaps,
+  carbonMaterial,
+  createPaintMaterial,
+  createSilhouetteMaterial,
+  isCarbonName,
+  neutralMaterial,
+  texturedMaterial,
+} from './materials.js';
 
 const MODEL_PATH = /^[a-z0-9_-]+\/[a-z0-9_-]+\.glb$/;
 const MAX_PIXEL_RATIO = 2;
@@ -45,7 +53,12 @@ export function createViewer(container) {
   const paintMaterial = createPaintMaterial();
   const silhouetteMaterial = createSilhouetteMaterial();
   const neutrals = new Map();
+  const textured = new Map();
+  const carbons = new Map();
   const loader = new GLTFLoader();
+  const textureManager = new THREE.LoadingManager();
+  textureManager.onLoad = () => requestRender(); // draw once the fixed textures arrive
+  const textureLoader = new THREE.TextureLoader(textureManager);
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const hits = [];
@@ -138,7 +151,7 @@ export function createViewer(container) {
   }
 
   /** Replaces the loader materials with ours and returns the meshes that can be painted. */
-  function dressCar(root) {
+  function dressCar(root, baseUrl) {
     const paintables = [];
     const discarded = new Set();
     root.traverse((object) => {
@@ -152,7 +165,13 @@ export function createViewer(container) {
         object.material = paintMaterial;
         paintables.push(object);
       } else {
-        object.material = neutralMaterial(original.name, neutrals);
+        let material = null;
+        if (extras.textureFiles && typeof extras.textureFiles === 'object') {
+          material = texturedMaterial(original.name, extras.textureFiles, baseUrl, textureLoader, textured);
+        }
+        if (!material && isCarbonName(original.name)) material = carbonMaterial(original.name, carbons);
+        if (!material) material = neutralMaterial(original.name, neutrals);
+        object.material = material;
       }
     });
     for (const material of discarded) material.dispose();
@@ -169,7 +188,9 @@ export function createViewer(container) {
     } catch (cause) {
       throw new Error('No se pudo cargar el modelo 3D del coche.', { cause });
     }
-    const paintables = dressCar(gltf.scene);
+    const modelUrl = new URL(`/models/${entry.model}`, location.href);
+    const baseUrl = new URL('./', modelUrl);
+    const paintables = dressCar(gltf.scene, baseUrl);
     if (token !== loadToken || disposed) {
       // A newer load (or dispose) won the race: drop this one.
       gltf.scene.traverse((object) => object.geometry?.dispose());
@@ -257,6 +278,15 @@ export function createViewer(container) {
     controls.enableDamping = !reducedMotion.matches;
   }
 
+  function disposeMaterial(material) {
+    const textures = material.userData?.textures;
+    if (Array.isArray(textures)) {
+      for (const texture of textures) texture.dispose();
+      textures.length = 0;
+    }
+    material.dispose();
+  }
+
   function dispose() {
     if (disposed) return;
     disposed = true;
@@ -271,8 +301,13 @@ export function createViewer(container) {
     sources.spec.texture?.dispose();
     paintMaterial.dispose();
     silhouetteMaterial.dispose();
-    for (const material of neutrals.values()) material.dispose();
+    for (const material of neutrals.values()) disposeMaterial(material);
     neutrals.clear();
+    for (const material of textured.values()) disposeMaterial(material);
+    textured.clear();
+    for (const material of carbons.values()) disposeMaterial(material);
+    carbons.clear();
+    textureManager.onLoad = undefined;
     environment?.dispose();
     renderer.dispose();
   }
