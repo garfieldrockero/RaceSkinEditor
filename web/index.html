@@ -29,8 +29,8 @@
     <button type="button" class="btn btn-icon" data-action="undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-undo"></use></svg></button>
     <button type="button" class="btn btn-icon" data-action="redo" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-redo"></use></svg></button>
   </div>
-  <button type="button" class="btn" data-open-dialog="dlg-import" aria-haspopup="dialog" title="Disponible en una próxima versión" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-import"></use></svg><span>Importar</span></button>
-  <button type="button" class="btn" data-action="save" title="Disponible en una próxima versión" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-save"></use></svg><span>Guardar proyecto</span></button>
+  <button type="button" class="btn" data-open-dialog="dlg-import" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-import"></use></svg><span>Importar</span></button>
+  <button type="button" class="btn" data-action="save" title="Guardar el proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-save"></use></svg><span>Guardar proyecto</span></button>
   <button type="button" class="btn btn-primary" data-open-dialog="dlg-export" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-export"></use></svg><span>Exportar</span></button>
 </header>
 
@@ -99,6 +99,7 @@
   <span class="status-pos" data-field="xy" title="Posición del puntero en la plantilla, en píxeles">X –  Y –</span>
   <span data-field="uv">UV – / –</span>
   <span data-field="size"></span>
+  <span class="status-warn" data-field="autosave" role="status" hidden>Sin autoguardado</span>
   <div class="zoom" role="group" aria-label="Zoom de la plantilla">
     <button type="button" class="btn btn-icon btn-ghost" data-action="zoom-out" aria-label="Alejar" title="Alejar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-minus"></use></svg></button>
     <output data-field="zoom" aria-label="Nivel de zoom">100 %</output>
@@ -153,7 +154,7 @@
         <label for="import-file" class="btn"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-folder"></use></svg><span>Elegir archivo</span></label>
         <span class="hint" data-field="import-file-name">Ningún archivo elegido</span>
       </div>
-      <p class="hint">Se admiten TGA, PNG y proyectos .skinproj de hasta 8192 px por lado.</p>
+      <p class="hint">Se admiten TGA y PNG de hasta 4096 px por lado, y proyectos .skinproj.</p>
     </div>
     <fieldset class="field">
       <legend class="field-label">Cómo usarlo</legend>
@@ -163,6 +164,7 @@
         <label class="option"><input type="radio" name="import-mode" value="project"><span>Abrir como proyecto</span><span class="option-meta">.skinproj</span></label>
       </div>
     </fieldset>
+    <p class="dialog-status" data-field="import-status" role="status"></p>
   </div>
   <div class="dialog-foot">
     <button type="button" class="btn" data-close-dialog>Cancelar</button>
@@ -180,11 +182,24 @@
       <legend class="visually-hidden">Coche</legend>
       <div class="option-list" data-field="car-list"></div>
     </fieldset>
-    <p class="note"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-warning"></use></svg><span>Cambiar de coche empieza un diseño nuevo y descarta las capas actuales. Exporta antes si quieres conservarlo.</span></p>
+    <p class="note"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-warning"></use></svg><span data-field="car-note">Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.</span></p>
   </div>
   <div class="dialog-foot">
     <button type="button" class="btn" data-close-dialog>Cancelar</button>
     <button type="button" class="btn btn-primary" data-car-action>Usar este coche</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-confirm" class="dialog" aria-labelledby="dlg-confirm-title" aria-describedby="dlg-confirm-message">
+  <div class="dialog-head">
+    <h2 id="dlg-confirm-title" data-field="confirm-title">Confirmar</h2>
+  </div>
+  <div class="dialog-body">
+    <p id="dlg-confirm-message" data-field="confirm-message"></p>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn" data-close-dialog autofocus>Cancelar</button>
+    <button type="button" class="btn btn-primary" data-confirm>Aceptar</button>
   </div>
 </dialog>
 

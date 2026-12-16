@@ -8,7 +8,11 @@ import { createTextMeasurer } from './editor/hittest.js';
 import { createViewer } from './viewer/viewer.js';
 import { decodeTGA, encodeTGA } from './io/tga.js';
 import { encodeZip } from './io/zip.js';
-import { exportNames, saveBytes } from './io/files.js';
+import { exportNames, readFile, saveBytes } from './io/files.js';
+import { packProject, unpackProject } from './io/project.js';
+import { openAutosave } from './io/autosave.js';
+import { createDocCodec, sameLayers, projectFileName } from './editor/document-io.js';
+import { createAutosaver } from './editor/autosaver.js';
 import { loadTemplate } from './ui/templates.js';
 import { readImage } from './ui/image-import.js';
 import { createView2D } from './ui/view2d.js';
@@ -22,7 +26,7 @@ import { createPropsPanel } from './ui/props.js';
 import { renderGuides, GUIDES } from './ui/guides.js';
 import { bindViewport, setViewMode } from './ui/viewport.js';
 import { renderStatus } from './ui/statusbar.js';
-import { bindDialogs, bindExport, fillCarList } from './ui/dialogs.js';
+import { bindDialogs, bindExport, bindImport, confirmDialog, fillCarList } from './ui/dialogs.js';
 import { setText, token } from './ui/dom.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
@@ -30,6 +34,9 @@ const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
 // En el spec los canales son metal (R), rugosidad (G) y barniz (B).
 const SPEC_COLORS = ['#cc3300', '#00b400', '#00ffff'];
 const ADDABLE = ['fill', 'rect', 'ellipse', 'stripes', 'gradient', 'text', 'pattern', 'image'];
+const DEFAULT_NAME = 'Livery sin título';
+const MAX_TGA_BYTES = 4096 * 4096 * 4 + 1024;
+const MAX_PROJECT_BYTES = 260 * 1024 * 1024; // algo más que el total que admite unpackProject
 
 const viewport = document.getElementById('viewport');
 const statusbar = document.getElementById('statusbar');
@@ -49,6 +56,12 @@ const carDialog = document.getElementById('dlg-car');
 const exportDialog = document.getElementById('dlg-export');
 const carButton = document.querySelector('[data-open-dialog="dlg-car"]');
 const exportButton = document.querySelector('[data-open-dialog="dlg-export"]');
+const importDialog = document.getElementById('dlg-import');
+const confirmBox = document.getElementById('dlg-confirm');
+const importButton = document.querySelector('[data-open-dialog="dlg-import"]');
+const saveButton = document.querySelector('[data-action="save"]');
+const nameInput = document.getElementById('project-name');
+const autosaveNote = document.querySelector('[data-field="autosave"]');
 const undoButton = document.querySelector('[data-action="undo"]');
 const redoButton = document.querySelector('[data-action="redo"]');
 const mapButtons = document.querySelectorAll('[data-map]');
@@ -66,11 +79,18 @@ let assetCount = 0;
 let composed = { paint: null, spec: null };
 let toolId = 'select';
 const guideState = new Map([['wire', true], ['numbers', true]]);
+const codec = createDocCodec();
+let autosaveStore = null;
+let autosaver = null; // null sin IndexedDB
+let autosaveProblem = null; // código del último fallo, o null
+let seenDoc = null; // último documento que se ha visto, para saber cuándo hay cambios
+let savedDoc = null; // documento que se puede descartar sin perder nada: el nuevo o el del fichero
+let loadingDoc = false;
 
 // Resumen para las pruebas automáticas.
 const app = {
   ready: false, car: null, layers: 0, specLayers: 0, revision: 0, errors: [], warnings: [],
-  verifyExport, specHasAlpha: false,
+  verifyExport, specHasAlpha: false, autosaves: 0,
 };
 window.__app = app;
 
@@ -164,33 +184,48 @@ function addLayer(type) {
   if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${LAYER_TYPE_NAMES.get(type)}`);
 }
 
+// Añade `image` como capa de imagen del mapa activo. `mode` 'base' sustituye la capa de abajo y la
+// estira a toda la plantilla. Devuelve el nombre; lanza si no se puede.
+function placeImage(image, fileName, mode = 'layer') {
+  const { doc } = store.getState();
+  let pixels = image.width * image.height;
+  for (const asset of doc.assets.values()) pixels += asset.image.width * asset.image.height;
+  if (pixels > MAX_ASSET_PIXELS) {
+    throw new Error('Las imágenes del proyecto superan el máximo. Elimina alguna o usa una más pequeña.');
+  }
+  const bottom = layersOf(store.getState())[0];
+  if (mode === 'base' && bottom?.locked) throw new Error(`«${bottom.name}» está bloqueada. Desbloquéala para sustituirla.`);
+  do {
+    assetCount += 1;
+  } while (doc.assets.has(`a${assetCount}`));
+  const id = `a${assetCount}`;
+  const name = fileName.slice(0, 200);
+  const size = car.paintSize;
+  // Una imagen del tamaño de la plantilla va tal cual; las demás caben en media, centradas y sin ampliar.
+  const full = mode === 'base' || (image.width === size && image.height === size);
+  const scale = Math.min(1, (size * 0.5) / Math.max(image.width, image.height));
+  const w = full ? size : Math.round(image.width * scale);
+  const h = full ? size : Math.round(image.height * scale);
+  const props = { asset: id, x: Math.round((size - w) / 2), y: Math.round((size - h) / 2), w, h, rotation: 0 };
+  // Quitar la base y poner la nueva es un solo paso de deshacer.
+  const coalesce = `import-${id}`;
+  // El recurso, antes: si no cabe, la base sigue en su sitio.
+  store.dispatch({ type: 'addAsset', id, image, name, mime: 'image/png' });
+  if (mode === 'base' && bottom) store.dispatch({ type: 'removeLayer', id: bottom.id, coalesce });
+  store.dispatch({
+    type: 'addLayer', coalesce, index: mode === 'base' ? 0 : undefined,
+    layer: { id: nextLayerId(store.getState().doc), type: 'image', name, props },
+  });
+  return name;
+}
+
 async function addImage(file) {
   const token = loadToken;
   try {
     say(`Leyendo «${file.name}»…`);
     const image = await readImage(file);
     if (token !== loadToken) return;
-    const { doc } = store.getState();
-    let pixels = image.width * image.height;
-    for (const asset of doc.assets.values()) pixels += asset.image.width * asset.image.height;
-    if (pixels > MAX_ASSET_PIXELS) {
-      throw new Error('Las imágenes del proyecto superan el máximo. Elimina alguna o usa una más pequeña.');
-    }
-    let id;
-    do {
-      assetCount += 1;
-      id = `a${assetCount}`;
-    } while (doc.assets.has(id));
-    const name = file.name.slice(0, 200);
-    // Cabe en media plantilla, centrada y sin ampliar.
-    const scale = Math.min(1, (car.paintSize * 0.5) / Math.max(image.width, image.height));
-    const w = Math.round(image.width * scale);
-    const h = Math.round(image.height * scale);
-    const props = { asset: id, x: Math.round((car.paintSize - w) / 2), y: Math.round((car.paintSize - h) / 2), w, h, rotation: 0 };
-    if (!dispatch({ type: 'addAsset', id, image, name, mime: 'image/png' })) return;
-    if (dispatch({ type: 'addLayer', layer: { id: nextLayerId(store.getState().doc), type: 'image', name, props } })) {
-      say(`Imagen añadida: ${name}`);
-    }
+    say(`Imagen añadida: ${placeImage(image, file.name)}`);
   } catch (e) {
     fail(e.message);
   }
@@ -487,6 +522,183 @@ const view2d = createView2D(canvas2d, {
   tool: canvasTool,
 });
 
+// ---------- Proyecto y autoguardado ----------
+
+const livery = () => nameInput.value.trim() || DEFAULT_NAME;
+
+function setLivery(name) {
+  nameInput.value = name.slice(0, 60) || DEFAULT_NAME;
+  remember(`name.${car.key}`, nameInput.value);
+}
+
+const unsaved = () => Boolean(store && savedDoc) && !sameLayers(store.getState().doc, savedDoc);
+
+const AUTOSAVE_MESSAGES = {
+  autosave_unavailable: 'Sin autoguardado en este navegador. Guarda el proyecto para no perder el trabajo.',
+  autosave_too_big: 'El proyecto no cabe en el autoguardado. Guárdalo en un fichero.',
+};
+
+// El aviso queda fijo en la barra de estado hasta que un guardado vuelva a salir bien.
+function autosaveFailed(e) {
+  const code = e?.code ?? 'autosave_error';
+  const message = AUTOSAVE_MESSAGES[code] ?? `No se pudo autoguardar: ${e?.message ?? e}`;
+  autosaveNote.hidden = false;
+  autosaveNote.title = message;
+  if (autosaveProblem !== code) say(message);
+  autosaveProblem = code;
+}
+
+async function startAutosave() {
+  try {
+    autosaveStore = await openAutosave();
+  } catch (e) {
+    autosaveFailed(e);
+    return;
+  }
+  autosaver = createAutosaver({
+    save: async (key, doc) => autosaveStore.save(key, await codec.serialize(doc)),
+    isBusy: () => paintTool.busy(),
+    onSaved: () => {
+      app.autosaves += 1;
+      autosaveProblem = null;
+      autosaveNote.hidden = true;
+    },
+    onError: autosaveFailed,
+  });
+}
+
+/** El trabajo autoguardado del coche, o null. */
+async function recover(entry) {
+  if (!autosaveStore) return null;
+  try {
+    const record = await autosaveStore.load(entry.key);
+    if (!record || record.project.car !== entry.key || record.project.size !== entry.paintSize) return null;
+    return { doc: await codec.deserialize(record.project, record.assets), savedAt: record.savedAt };
+  } catch (e) {
+    fail(`No se pudo recuperar el trabajo autoguardado: ${e.message}`);
+    return null;
+  }
+}
+
+function recoveredMessage(savedAt) {
+  const date = new Date(savedAt);
+  const two = (n) => String(n).padStart(2, '0');
+  return `Recuperado el trabajo del ${two(date.getDate())}-${two(date.getMonth() + 1)} ` +
+    `a las ${two(date.getHours())}:${two(date.getMinutes())}`;
+}
+
+// Pone un documento entero en el editor (sin historial de deshacer).
+function showDoc(doc) {
+  loadingDoc = true;
+  if (store) {
+    store.dispatch({ type: 'load', doc });
+  } else {
+    store = createStore(doc);
+    store.subscribe((state) => {
+      renderPanels();
+      renderLoop.request();
+      if (loadingDoc || state.doc === seenDoc) return;
+      seenDoc = state.doc;
+      autosaver?.schedule(state.doc.car, state.doc);
+    });
+  }
+  const top = store.getState().doc.layers.at(-1);
+  store.dispatch({ type: 'select', id: top?.id ?? null });
+  seenDoc = store.getState().doc;
+  loadingDoc = false;
+}
+
+async function saveProject() {
+  if (!app.ready || paintTool.busy()) return;
+  const { doc } = store.getState();
+  const name = projectFileName(livery());
+  saveButton.disabled = true;
+  try {
+    say('Guardando el proyecto…');
+    const { project, assets } = await codec.serialize(doc);
+    const saved = await saveBytes(name, await packProject(project, assets), 'application/zip');
+    if (saved && doc.car === car.key) savedDoc = doc;
+    say(saved ? `Proyecto guardado: ${name}` : 'Guardado cancelado');
+  } catch (e) {
+    fail(`No se pudo guardar el proyecto: ${e.message}`);
+  } finally {
+    saveButton.disabled = !app.ready;
+  }
+}
+
+// Valida y decodifica todo antes de tocar nada. Devuelve false si la persona no quiere sustituir.
+async function openProject(file) {
+  const { project, assets } = await unpackProject(await readFile(file, MAX_PROJECT_BYTES));
+  const entry = cars.find((item) => item.key === project.car);
+  if (!entry) throw new Error(`el proyecto es de un coche que no está disponible (${project.car}).`);
+  if (project.size !== entry.paintSize) {
+    throw new Error(`el proyecto mide ${project.size} px y la plantilla del coche, ${entry.paintSize} px.`);
+  }
+  const doc = await codec.deserialize(project, assets);
+
+  // Lo que se perdería: lo que hay en pantalla y, si es de otro coche, lo autoguardado de ese coche.
+  let warning = unsaved() ? `El diseño actual de ${car.name} tiene cambios sin guardar en un fichero.` : '';
+  if (entry.key !== car.key) {
+    await autosaver?.flush();
+    const records = await autosaveStore?.list().catch(() => []);
+    if (records?.some((record) => record.key === entry.key)) {
+      warning = `Se sustituirá el diseño autoguardado de ${entry.name}.`;
+    } else if (autosaver && !autosaveProblem) {
+      warning = ''; // lo actual queda autoguardado con su coche
+    }
+  }
+  if (warning && !(await confirmDialog(confirmBox, {
+    title: 'Abrir proyecto', message: `${warning} ¿Abrir «${file.name}» de todos modos?`, accept: 'Abrir',
+  }))) return false;
+
+  app.errors.length = 0;
+  const name = file.name.replace(/\.skinproj$/i, '');
+  if (!(await openCar(entry, doc))) throw new Error('no se pudo cargar el coche del proyecto.');
+  setLivery(name);
+  say(`Proyecto abierto: ${name}`);
+  return true;
+}
+
+async function importImage(file, mode) {
+  const token = loadToken;
+  let image;
+  if (file.name.toLowerCase().endsWith('.tga')) {
+    const pixels = decodeTGA(await readFile(file, MAX_TGA_BYTES), { maxSide: 4096 });
+    image = document.createElement('canvas');
+    image.width = pixels.width;
+    image.height = pixels.height;
+    image.getContext('2d').putImageData(new ImageData(pixels.data, pixels.width, pixels.height), 0, 0);
+  } else {
+    image = await readImage(file);
+  }
+  if (token !== loadToken) return false;
+  say(`Importado: ${placeImage(image, file.name, mode)}`);
+  return true;
+}
+
+async function onImport(file, mode) {
+  if (!app.ready) throw new Error('el coche todavía se está cargando.');
+  paintTool.cancel();
+  try {
+    return await (mode === 'project' ? openProject(file) : importImage(file, mode));
+  } catch (e) {
+    fail(e.message);
+    throw e;
+  }
+}
+
+async function changeCar(entry) {
+  await autosaver?.flush();
+  const atRisk = unsaved() && (!autosaver || autosaveProblem);
+  if (atRisk && !(await confirmDialog(confirmBox, {
+    title: 'Cambiar de coche',
+    message: `No se ha podido autoguardar el diseño de ${car.name} y se perderá. Guarda antes el proyecto.`,
+    accept: 'Cambiar y descartar',
+  }))) return;
+  app.errors.length = 0;
+  openCar(entry);
+}
+
 // ---------- Coche ----------
 
 function onTemplateImage(file) {
@@ -502,6 +714,8 @@ function setBusy(busy) {
   side.inert = busy;
   toolbar.inert = busy;
   exportButton.disabled = busy;
+  importButton.disabled = busy;
+  saveButton.disabled = busy;
   viewport.setAttribute('aria-busy', String(busy));
 }
 
@@ -520,12 +734,16 @@ function defaultDoc(entry, patterns) {
   return doc;
 }
 
-async function openCar(entry) {
+// Abre un coche con `incoming` (un proyecto ya validado) o, si no, con su autoguardado o uno nuevo.
+// Devuelve true si el documento ha quedado puesto.
+async function openCar(entry, incoming = null) {
   const token = ++loadToken;
   app.ready = false;
   setBusy(true);
+  paintTool.cancel();
   say(`Cargando ${entry.name}…`);
   try {
+    await autosaver?.flush();
     const nextTemplate = await loadTemplate(entry.template, {
       onImage: (file) => {
         if (token === loadToken) onTemplateImage(file);
@@ -536,26 +754,21 @@ async function openCar(entry) {
     if (nextTemplate.patterns.length) needed.push(patternFile(nextTemplate.patterns[0]));
     // Si falta alguna, onError ya lo dice y el coche se abre igual.
     await Promise.allSettled(needed.map((file) => nextTemplate.ensure(file)));
-    if (token !== loadToken) return;
+    const recovered = incoming ? null : await recover(entry);
+    if (token !== loadToken) return false;
 
-    paintTool.cancel();
     car = entry;
     template = nextTemplate;
     const options = { size: entry.paintSize, getTemplateImage: template.get, mirrorAxis: mirrorAxis() };
     compositors = { paint: createCompositor(options), spec: createCompositor(options) };
     composed = { paint: null, spec: null };
     propsPanel.reset();
-    const doc = defaultDoc(entry, template.patterns);
-    if (store) {
-      store.dispatch({ type: 'load', doc });
-    } else {
-      store = createStore(doc);
-      store.subscribe(() => {
-        renderPanels();
-        renderLoop.request();
-      });
-    }
-    store.dispatch({ type: 'select', id: 'l1' });
+    const fresh = defaultDoc(entry, template.patterns);
+    showDoc(incoming ?? recovered?.doc ?? fresh);
+    // Lo recuperado cuenta como sin guardar si no es el diseño de partida.
+    savedDoc = recovered ? createStore(fresh).getState().doc : store.getState().doc;
+    if (incoming) autosaver?.schedule(entry.key, store.getState().doc);
+    nameInput.value = recall(`name.${entry.key}`).slice(0, 60) || DEFAULT_NAME;
     toolOptions.show(toolId);
     renderPanels();
     compose();
@@ -575,7 +788,7 @@ async function openCar(entry) {
       viewer.setSpecSource(compositors.spec.canvas);
       try {
         await viewer.loadCar(entry);
-        if (token !== loadToken) return;
+        if (token !== loadToken) return false;
         error3d.hidden = true;
         if (entry.partial) {
           coverageNote.textContent =
@@ -583,19 +796,21 @@ async function openCar(entry) {
           coverageNote.hidden = false;
         }
       } catch (e) {
-        if (token !== loadToken) return;
+        if (token !== loadToken) return false;
         showViewerError(e.message);
       }
     }
     app.ready = true;
     setBusy(false);
-    if (!app.errors.length) say(`${entry.name}: listo`);
+    if (!app.errors.length) say(recovered ? recoveredMessage(recovered.savedAt) : `${entry.name}: listo`);
+    return true;
   } catch (e) {
-    if (token !== loadToken) return;
+    if (token !== loadToken) return false;
     fail(e.message);
     // Se deja cambiar de coche aunque este haya fallado.
     app.ready = Boolean(car);
     setBusy(!car);
+    return false;
   }
 }
 
@@ -684,6 +899,11 @@ async function onExport(kind, customerId) {
 
 function onKey(event) {
   if (!app.ready || document.querySelector('dialog[open]')) return;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    if (!event.repeat) saveProject();
+    return;
+  }
   const target = event.target;
   const typing = target.matches?.('textarea, input:not([type="range"], [type="color"], [type="checkbox"], [type="radio"])');
   if (typing) return;
@@ -754,17 +974,29 @@ function bindUi() {
 
   bindDialogs(document);
   bindExport(exportDialog, { initialId: recall('customer'), onExport });
+  bindImport(importDialog, { onImport });
+  saveButton.addEventListener('click', saveProject);
+  nameInput.addEventListener('change', () => {
+    if (car) setLivery(nameInput.value.trim());
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && !paintTool.busy()) autosaver?.flush();
+  });
+  // Solo si el autoguardado no está cubriendo el trabajo: el navegador pregunta antes de cerrar.
+  window.addEventListener('beforeunload', (event) => {
+    if (unsaved() && (!autosaver || autosaveProblem)) event.preventDefault();
+  });
   carButton.addEventListener('click', () => {
     fillCarList(carDialog.querySelector('[data-field="car-list"]'), cars, car?.key);
+    carDialog.querySelector('[data-field="car-note"]').textContent = autosaver && !autosaveProblem
+      ? 'Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.'
+      : 'No hay autoguardado: cambiar de coche descarta el diseño actual. Guarda antes el proyecto.';
   });
   carDialog.querySelector('[data-car-action]').addEventListener('click', () => {
     const checked = carDialog.querySelector('input[name="car"]:checked');
     const entry = cars.find((item) => item.key === checked?.value);
     carDialog.close();
-    if (entry && entry.key !== car?.key) {
-      app.errors.length = 0;
-      openCar(entry);
-    }
+    if (entry && entry.key !== car?.key) changeCar(entry);
   });
 
   window.addEventListener('error', (event) => fail(`Fallo inesperado: ${event.message}`));
@@ -791,6 +1023,7 @@ async function start() {
     fail(`No se pudo leer la lista de coches (${e.message}). Genera los modelos con tools/datdec.py.`);
     return;
   }
+  await startAutosave();
   carButton.disabled = false;
   const last = recall('car');
   await openCar(cars.find((entry) => entry.key === last) ?? cars[0]);

@@ -74,3 +74,81 @@ export function bindExport(dialog, { initialId, onExport }) {
     });
   }
 }
+
+// confirmDialog(dialog, { title, message, accept }) -> Promise<boolean>. Cerrar de cualquier otra forma
+// (Escape, fondo, «Cancelar») es que no.
+export function confirmDialog(dialog, { title, message, accept }) {
+  const yes = dialog.querySelector('[data-confirm]');
+  dialog.querySelector('[data-field="confirm-title"]').textContent = title;
+  dialog.querySelector('[data-field="confirm-message"]').textContent = message;
+  yes.textContent = accept;
+  return new Promise((resolve) => {
+    let answer = false;
+    const onYes = () => {
+      answer = true;
+      dialog.close();
+    };
+    yes.addEventListener('click', onYes);
+    dialog.addEventListener('close', () => {
+      yes.removeEventListener('click', onYes);
+      resolve(answer);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
+const isProjectName = (name) => name.toLowerCase().endsWith('.skinproj');
+
+// bindImport(dialog, { onImport(file, mode) -> Promise<boolean> })
+//   mode: 'layer' | 'base' | 'project'. onImport devuelve false si la persona se echó atrás; si lanza, se
+//   muestra el mensaje y el diálogo sigue abierto.
+export function bindImport(dialog, { onImport }) {
+  const input = dialog.querySelector('#import-file');
+  const name = dialog.querySelector('[data-field="import-file-name"]');
+  const status = dialog.querySelector('[data-field="import-status"]');
+  const button = dialog.querySelector('[data-import-action]');
+  const radios = [...dialog.querySelectorAll('input[name="import-mode"]')];
+  let busy = false;
+
+  // El tipo de fichero decide qué formas de usarlo tienen sentido.
+  const sync = () => {
+    const file = input.files[0];
+    name.textContent = file ? file.name : 'Ningún archivo elegido';
+    for (const radio of radios) {
+      radio.disabled = Boolean(file) && (radio.value === 'project') !== isProjectName(file.name);
+    }
+    if (radios.find((radio) => radio.checked)?.disabled) radios.find((radio) => !radio.disabled).checked = true;
+    button.disabled = busy || !file;
+  };
+
+  input.addEventListener('change', () => {
+    status.textContent = '';
+    sync();
+  });
+  dialog.addEventListener('close', () => {
+    if (busy) return;
+    input.value = '';
+    status.textContent = '';
+    sync();
+  });
+  button.addEventListener('click', async () => {
+    const file = input.files[0];
+    const mode = radios.find((radio) => radio.checked)?.value;
+    if (!file || busy) return;
+    busy = true;
+    status.textContent = 'Importando…';
+    sync();
+    let done = false;
+    try {
+      done = await onImport(file, mode);
+      status.textContent = '';
+    } catch (e) {
+      status.textContent = `No se pudo importar: ${e.message}`;
+    } finally {
+      busy = false;
+      sync();
+    }
+    if (done) dialog.close();
+  });
+  sync();
+}

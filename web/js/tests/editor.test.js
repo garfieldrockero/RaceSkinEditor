@@ -7,7 +7,9 @@ import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
 import { layerBox, containsPoint, hitTest, createTextMeasurer } from '../editor/hittest.js';
 import { movePatch, scalePatch, rotatePatch, normalizeAngle } from '../editor/transform.js';
-import { validateProject } from '../io/project.js';
+import { validateProject, packProject, unpackProject } from '../io/project.js';
+import { createDocCodec, sameLayers, projectFileName } from '../editor/document-io.js';
+import { createAutosaver } from '../editor/autosaver.js';
 import {
   createStroke, commitStroke, previewState, sampleColor, joinsSamples, mirrorY, canAddBitmap,
 } from '../editor/brush.js';
@@ -912,4 +914,204 @@ test('compositor: mirror dibuja la capa y su reflejo, sin doblar la opacidad', (
   const plain = createCompositor({ size: SIZE });
   plain.render(store.getState());
   assertPixel(plain, 8, 24, [0, 0, 0, 0]); // sin eje, mirror se ignora
+});
+
+// ---------------------------------------------------------------- simetría legible
+
+/** Cuatro cuadrantes distintos: un espejo y un giro de 180° dan resultados distintos. */
+function quadrants(width, height) {
+  return canvasOf(width, height, (c) => {
+    ['#ff0000', '#00ff00', '#0000ff', '#ffff00'].forEach((color, i) => {
+      c.fillStyle = color;
+      c.fillRect((i % 2) * (width / 2), Math.floor(i / 2) * (height / 2), width / 2, height / 2);
+    });
+  });
+}
+
+function mirrored(layers, options = {}) {
+  const store = storeWith(layers.map((layer) => ({ ...layer, mirror: true })), options);
+  const compositor = createCompositor({ size: SIZE, mirrorAxis: 32 });
+  assertEqual(compositor.render(store.getState(), 'paint').length, 0);
+  return compositor;
+}
+
+test('simetría: la copia de una imagen va en el sitio reflejado y girada 180°, no en espejo', () => {
+  const assets = new Map([['a1', asset(quadrants(16, 8))]]);
+  const compositor = mirrored([{ type: 'image', props: { asset: 'a1', x: 4, y: 4, w: 16, h: 8, rotation: 0 } }], { assets });
+  assertPixel(compositor, 7, 5, [255, 0, 0, 255]);
+  assertPixel(compositor, 16, 10, [255, 255, 0, 255]);
+  // Copia: filas 52..60, con los cuadrantes girados.
+  assertPixel(compositor, 7, 53, [255, 255, 0, 255]);
+  assertPixel(compositor, 16, 53, [0, 0, 255, 255]);
+  assertPixel(compositor, 7, 58, [0, 255, 0, 255]);
+  assertPixel(compositor, 16, 58, [255, 0, 0, 255]);
+});
+
+test('simetría: una imagen girada ocupa la caja reflejada', () => {
+  const assets = new Map([['a1', asset(quadrants(16, 8))]]);
+  const compositor = mirrored([{ type: 'image', props: { asset: 'a1', x: 12, y: 8, w: 16, h: 8, rotation: 90 } }], { assets });
+  // Girada 90° alrededor de (20, 12): x 16..24, y 4..20; arriba a la derecha queda el cuadrante rojo.
+  assertPixel(compositor, 22, 6, [255, 0, 0, 255]);
+  // Copia: x 16..24, y 44..60; contenido a 90° (180 - 90): la misma orientación que el original.
+  assertPixel(compositor, 22, 46, [255, 0, 0, 255]);
+  assertPixel(compositor, 17, 57, [255, 255, 0, 255]);
+  assertPixel(compositor, 22, 40, [0, 0, 0, 0]);
+});
+
+/** Caja y centro de gravedad de la tinta entre las filas y0 e y1. */
+function inkOf(compositor, y0, y1) {
+  const { data } = compositor.canvas.getContext('2d').getImageData(0, 0, SIZE, SIZE);
+  const ink = { left: SIZE, right: -1, top: SIZE, bottom: -1, x: 0, y: 0 };
+  let total = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const a = data[(y * SIZE + x) * 4 + 3];
+      if (a < 128) continue;
+      ink.left = Math.min(ink.left, x);
+      ink.right = Math.max(ink.right, x);
+      ink.top = Math.min(ink.top, y);
+      ink.bottom = Math.max(ink.bottom, y);
+      ink.x += x * a;
+      ink.y += y * a;
+      total += a;
+    }
+  }
+  assert(total > 0, 'no hay tinta');
+  ink.x = ink.x / total - (ink.left + ink.right) / 2;
+  ink.y = ink.y / total - (ink.top + ink.bottom) / 2;
+  return ink;
+}
+
+test('simetría: el texto se refleja de sitio pero gira 180°, también alineado a la izquierda', () => {
+  const props = { text: 'L', font: 'sans-serif', size: 24, weight: 700, x: 10, y: 14, rotation: 0, color: '#ffffff', align: 'left' };
+  const compositor = mirrored([{ type: 'text', props }]);
+  const original = inkOf(compositor, 0, 32);
+  const copy = inkOf(compositor, 32, SIZE);
+  const near = (a, b, what) => assert(Math.abs(a - b) <= 1.5, `${what}: ${a} frente a ${b}`);
+  near(copy.left, original.left, 'borde izquierdo');
+  near(copy.right, original.right, 'borde derecho');
+  near(copy.top, SIZE - 1 - original.bottom, 'borde superior');
+  near(copy.bottom, SIZE - 1 - original.top, 'borde inferior');
+  // La L pesa abajo a la izquierda; girada 180°, arriba a la derecha (en espejo seguiría a la izquierda).
+  assert(original.x < -0.5 && original.y > 0.5, `original: ${original.x}, ${original.y}`);
+  near(copy.x, -original.x, 'centro de gravedad x');
+  near(copy.y, -original.y, 'centro de gravedad y');
+});
+
+test('simetría: las formas siguen siendo un reflejo puro', () => {
+  const compositor = mirrored([{ type: 'rect', props: { x: 4, y: 4, w: 16, h: 8, rotation: 30, color: '#ff0000', radius: 0 } }]);
+  const { data } = compositor.canvas.getContext('2d').getImageData(0, 0, SIZE, SIZE);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const a = data[(y * SIZE + x) * 4 + 3];
+      const b = data[((SIZE - 1 - y) * SIZE + x) * 4 + 3];
+      assert(Math.abs(a - b) <= 8, `(${x},${y}): ${a} frente a ${b}`);
+    }
+  }
+});
+
+// ---------------------------------------------------------------- proyecto y autoguardado
+
+function renderDoc(doc, target) {
+  const specBase = solid(doc.size, doc.size, '#00b400');
+  const compositor = createCompositor({ size: doc.size, mirrorAxis: doc.size / 2, getTemplateImage: () => specBase });
+  assertEqual(compositor.render(createStore(doc).getState(), target).length, 0);
+  return compositor.canvas.getContext('2d').getImageData(0, 0, doc.size, doc.size).data;
+}
+
+test('proyecto: documento → .skinproj → documento da los mismos píxeles', async () => {
+  const size = 512;
+  // Un recurso semitransparente (canvas) y otro opaco (ImageBitmap, como una imagen importada).
+  const paint = canvasOf(size, size, (c) => {
+    c.fillStyle = 'rgba(200, 40, 90, 0.4)';
+    c.fillRect(20, 30, 200, 100);
+  });
+  const logo = await createImageBitmap(quadrants(32, 16));
+  const store = storeWith([
+    fill('#123456'),
+    { type: 'raster', props: { asset: 'p1' } },
+    { type: 'image', name: 'Logo', mirror: true, opacity: 0.7, props: { asset: 'a1', x: 40, y: 60, w: 64, h: 32, rotation: 20 } },
+    { type: 'text', mirror: true, props: { text: '27', font: 'sans-serif', size: 60, weight: 900, x: 300, y: 100, rotation: 0, color: '#ffffff', align: 'center' } },
+  ], {
+    size,
+    assets: new Map([['p1', asset(paint, 'pintura.png')], ['a1', asset(logo, 'logo.png')], ['a9', asset(logo, 'sin-usar.png')]]),
+    spec: [fill('#cc3300')],
+  });
+  const before = store.getState().doc;
+
+  const codec = createDocCodec();
+  const { project, assets } = await codec.serialize(before);
+  assertDeepEqual(Object.keys(project.assets).sort(), ['a1', 'p1'], 'solo los recursos con capa');
+  const opened = await unpackProject(await packProject(project, assets));
+  const after = createStore(await createDocCodec().deserialize(opened.project, opened.assets)).getState().doc;
+
+  assert(sameLayers(before, after), 'las capas cambian en la ida y vuelta');
+  assertEqual(after.assets.get('a1').name, 'logo.png');
+  assertDeepEqual(renderDoc(after, 'paint'), renderDoc(before, 'paint'));
+  assertDeepEqual(renderDoc(after, 'spec'), renderDoc(before, 'spec'));
+});
+
+test('proyecto: sameLayers distingue cambios y projectFileName no queda vacío', () => {
+  const a = storeWith([fill('#000000')]).getState().doc;
+  const b = storeWith([fill('#000001')]).getState().doc;
+  assert(sameLayers(a, storeWith([fill('#000000')]).getState().doc));
+  assert(!sameLayers(a, b));
+  assertEqual(projectFileName('  Mi coche '), 'Mi coche.skinproj');
+  assertEqual(projectFileName('   '), 'Livery sin título.skinproj');
+});
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('autoguardado: agrupa los cambios y guarda el último', async () => {
+  const saved = [];
+  const saver = createAutosaver({ save: async (key, doc) => saved.push([key, doc]), interval: 100, settle: 10 });
+  saver.schedule('a', 1);
+  saver.schedule('a', 2);
+  saver.schedule('a', 3);
+  await pause(50);
+  assertDeepEqual(saved, [['a', 3]]);
+  saver.schedule('a', 4);
+  await pause(20);
+  assertEqual(saved.length, 1, 'no antes de que pase el intervalo');
+  await pause(150);
+  assertDeepEqual(saved[1], ['a', 4]);
+});
+
+test('autoguardado: espera al final del trazo, y flush o cambiar de coche escriben ya', async () => {
+  const saved = [];
+  let busy = true;
+  const saver = createAutosaver({
+    save: async (key, doc) => saved.push([key, doc]), isBusy: () => busy, interval: 10, settle: 10,
+  });
+  saver.schedule('a', 1);
+  await pause(60);
+  assertEqual(saved.length, 0, 'con un trazo a medias no se guarda');
+  busy = false;
+  await pause(60);
+  assertEqual(saved.length, 1);
+  saver.schedule('a', 2);
+  saver.schedule('b', 3);
+  await saver.flush();
+  assertDeepEqual(saved.slice(1), [['a', 2], ['b', 3]]);
+  assert(!saver.pending);
+});
+
+test('autoguardado: un fallo se notifica y no corta los siguientes', async () => {
+  const errors = [];
+  let fails = true;
+  let ok = 0;
+  const saver = createAutosaver({
+    save: async () => {
+      if (fails) throw new Error('lleno');
+    },
+    onSaved: () => ok++,
+    onError: (e) => errors.push(e.message),
+  });
+  saver.schedule('a', 1);
+  await saver.flush();
+  fails = false;
+  saver.schedule('a', 2);
+  await saver.flush();
+  assertDeepEqual(errors, ['lleno']);
+  assertEqual(ok, 1);
 });

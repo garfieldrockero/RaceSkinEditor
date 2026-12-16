@@ -6,6 +6,9 @@
 //
 // mirrorAxis (opcional) es el eje y = c de la plantilla: las capas con `mirror` se dibujan además
 // reflejadas (y' = 2c - y). Sin eje, `mirror` se ignora.
+// Excepción: en `text` e `image` la copia ocupa la caja reflejada, pero con el contenido volteado sobre
+// su propio eje horizontal, así que no sale en espejo (con rotation 0 queda girada 180°, como en las
+// plantillas oficiales; con rotation r, 180 - r).
 
 import { BLEND_MODES } from '../io/project.js';
 import { FONT_CSS, SPEC_BASE_FILE, patternFile, validateLayerProps } from './layers.js';
@@ -141,6 +144,13 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
     return scratch;
   }
 
+  // Voltea lo que se dibuje después respecto a la vertical local x = cx.
+  function flipAbout(c, cx) {
+    c.translate(2 * cx, 0);
+    c.scale(-1, 1);
+  }
+
+  // `flip`: es la copia reflejada de un texto o una imagen, y hay que deshacer el espejo del contenido.
   const painters = new Map([
     ['fill', (ctx, p) => {
       ctx.fillStyle = p.color;
@@ -168,21 +178,27 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, size, size);
     }],
-    ['text', (ctx, p) => {
+    ['text', (ctx, p, _doc, flip) => {
       rotateAbout(ctx, p.x, p.y, p.rotation);
       ctx.font = `${p.weight} ${p.size}px ${FONT_CSS.get(p.font)}`;
       ctx.textAlign = p.align;
       ctx.textBaseline = 'middle';
       ctx.fillStyle = p.color;
+      if (flip) {
+        // Sobre el centro de la tinta, no sobre el anclaje: con align left o right no coinciden.
+        const m = ctx.measureText(p.text);
+        flipAbout(ctx, p.x + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2);
+      }
       ctx.fillText(p.text, p.x, p.y);
     }],
-    ['image', (ctx, p, doc) => {
+    ['image', (ctx, p, doc, flip) => {
       const image = asset(doc, p.asset);
       const x = p.x ?? 0;
       const y = p.y ?? 0;
       const w = p.w ?? image.width;
       const h = p.h ?? image.height;
       rotateAbout(ctx, x + w / 2, y + h / 2, p.rotation ?? 0);
+      if (flip) flipAbout(ctx, x + w / 2);
       ctx.drawImage(image, x, y, w, h);
     }],
     ['pattern', (ctx, p) => {
@@ -201,7 +217,7 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       // Un pintor puede lanzar (falta una imagen): el estado del lienzo se recupera siempre.
       try {
         if (reflect) context.transform(1, 0, 0, -1, 0, 2 * axis);
-        painter(context, layer.props, doc);
+        painter(context, layer.props, doc, reflect);
       } finally {
         context.restore();
       }

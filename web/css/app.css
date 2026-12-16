@@ -222,6 +222,7 @@
   font-variant-numeric: tabular-nums;
 }
 .status-msg.is-error { color: var(--danger); }
+.status-warn { color: var(--warn); white-space: nowrap; }
 .status-pos { min-inline-size: 12ch; white-space: pre; }
 .status-msg { flex: 1; min-inline-size: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .zoom { display: flex; align-items: center; gap: var(--sp-1); }
