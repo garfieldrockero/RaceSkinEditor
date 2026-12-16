@@ -2,6 +2,8 @@
 
 import { test, assert, assertEqual, assertDeepEqual, assertRejects } from './runner.js';
 import { openAutosave } from '../io/autosave.js';
+import { unpackProject } from '../io/project.js';
+import { readZip } from '../io/zip.js';
 import { createDocCodec, recoverDocument } from '../editor/document-io.js';
 
 // ---------------------------------------------------------------- utilidades
@@ -202,4 +204,65 @@ test('autosave: una imagen que no se puede decodificar se aparta', async () => {
   await assertRejects(() => recoverDocument(store, createDocCodec(), 'mx52016', 2048), 'autosave_corrupt');
   const db = await rawOpen(dbName);
   assert((await rawGet(db, `mx52016:corrupto:${savedAt}`)) !== undefined);
+});
+
+function rawKeys(db) {
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('projects', 'readonly').objectStore('projects').getAllKeys();
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+test('autosave: se guardan las tres copias apartadas más recientes de cada coche', async () => {
+  const dbName = uniqueDbName();
+  const store = await openAutosave({ dbName });
+  const db = await rawOpen(dbName);
+  const aside = async (key, savedAt) => {
+    await rawPut(db, { key, savedAt });
+    return store.quarantine(key);
+  };
+  await aside('otro', 1);
+  // 900 y 1000: el orden es por número, no por texto.
+  for (const savedAt of [800, 900, 1000, 1100, 1200]) await aside('mx52016', savedAt);
+  const copies = async () => (await rawKeys(db)).filter((key) => key.includes(':')).sort();
+  assertDeepEqual(await copies(), [
+    'mx52016:corrupto:1000', 'mx52016:corrupto:1100', 'mx52016:corrupto:1200', 'otro:corrupto:1',
+  ]);
+  // La recién apartada se conserva aunque sea la más antigua.
+  assertEqual(await aside('mx52016', 5), 'mx52016:corrupto:5');
+  assertDeepEqual(await copies(), [
+    'mx52016:corrupto:1100', 'mx52016:corrupto:1200', 'mx52016:corrupto:5', 'otro:corrupto:1',
+  ]);
+  assertEqual(await store.quarantine('vacio'), null);
+});
+
+test('autosave: la copia apartada se descarga como proyecto si se puede empaquetar', async () => {
+  const dbName = uniqueDbName();
+  const store = await openAutosave({ dbName });
+  await store.save('mx52016', { project: makeProject(), assets: new Map([['a1', pngBytes(8, 8)]]) });
+  const error = await assertRejects(() => recoverDocument(store, {}, 'mx52016', 1024), 'autosave_corrupt');
+  const file = await store.exportCopy(error.copyKey);
+  assert(/^autoguardado-mx52016-\d{8}T\d{6}\.skinproj$/.test(file.name), file.name);
+  const { project, assets } = await unpackProject(file.bytes);
+  assertDeepEqual(project, makeProject());
+  assertDeepEqual(assets.get('a1'), pngBytes(8, 8));
+});
+
+test('autosave: una copia que no es un proyecto válido se descarga como zip', async () => {
+  const dbName = uniqueDbName();
+  const store = await openAutosave({ dbName });
+  const db = await rawOpen(dbName);
+  const project = makeProject();
+  project.size = 10;
+  const assets = [['a1', pngBytes(8, 8)], ['../fuera', Uint8Array.from([1, 2, 3])], 'basura'];
+  await rawPut(db, { key: 'mx52016', car: 'mx52016', savedAt: Date.now(), bytes: 1, project, assets });
+  const error = await assertRejects(() => store.load('mx52016'), 'autosave_corrupt');
+  const file = await store.exportCopy(error.copyKey);
+  assert(file.name.endsWith('.zip'), file.name);
+  const files = await readZip(file.bytes);
+  assertDeepEqual([...files.keys()].sort(), ['assets/a1.png', 'assets/recurso.1.png', 'project.json']);
+  assertEqual(JSON.parse(new TextDecoder().decode(files.get('project.json'))).size, 10);
+  await assertRejects(() => store.exportCopy('mx52016'), 'autosave_key');
+  await assertRejects(() => store.exportCopy('mx52016:corrupto:1'), 'autosave_missing');
 });

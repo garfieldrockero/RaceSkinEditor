@@ -101,12 +101,15 @@ export async function recoverDocument(autosaveStore, codec, key, size) {
       problem = e.message;
     }
   }
+  let copyKey = null;
   try {
-    await autosaveStore.quarantine(key);
+    copyKey = await autosaveStore.quarantine(key);
   } catch (_e) {
     // el almacén no sobrescribe esa clave hasta que consiga copiarla
   }
-  throw new IoError('autosave_corrupt', `${problem} Se conserva aparte en este navegador.`);
+  const failure = new IoError('autosave_corrupt', `${problem} Se conserva aparte en este navegador.`);
+  failure.copyKey = copyKey; // para ofrecer la descarga
+  throw failure;
 }
 
 // JSON con las claves ordenadas: el orden depende de por dónde haya pasado la capa.

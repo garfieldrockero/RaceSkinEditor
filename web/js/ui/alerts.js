@@ -18,10 +18,16 @@ export function createAlerts(container) {
     sync();
   }
 
-  function push(message) {
+  // `action` ({ label, run }) añade un botón al aviso. Un aviso repetido con acción sustituye al
+  // anterior, para que el botón apunte a lo último.
+  function push(message, action = null) {
     const text = String(message ?? '');
     if (text.trim() === '') return;
-    if (alerts.some((entry) => entry.message === text)) return;
+    const same = alerts.find((entry) => entry.message === text);
+    if (same) {
+      if (!action) return;
+      remove(same);
+    }
     const close = h('button', {
       type: 'button',
       class: 'btn btn-ghost btn-icon alert-close',
@@ -34,6 +40,11 @@ export function createAlerts(container) {
         close),
     };
     close.addEventListener('click', () => remove(entry));
+    if (action) {
+      const button = h('button', { type: 'button', class: 'btn alert-action', text: action.label });
+      button.addEventListener('click', () => action.run());
+      close.before(button);
+    }
     alerts.push(entry);
     container.append(entry.element);
     while (alerts.length > MAX_ALERTS) {

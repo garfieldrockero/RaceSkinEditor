@@ -139,6 +139,37 @@ test('rangeNumber: set() no pisa el número enfocado si ya vale lo mismo', () =>
   field.element.remove();
 });
 
+test('alerts: el botón de acción la ejecuta y un aviso repetido con acción lo renueva', () => {
+  const container = mount(document.createElement('div'));
+  const alerts = createAlerts(container);
+  const runs = [];
+  alerts.push('Roto', { label: 'Descargar copia', run: () => runs.push(1) });
+  alerts.push('Roto', { label: 'Descargar copia', run: () => runs.push(2) });
+  alerts.push('Roto');
+  const buttons = container.querySelectorAll('.alert-action');
+  assertEqual(buttons.length, 1);
+  assertEqual(buttons[0].textContent, 'Descargar copia');
+  buttons[0].click();
+  assertDeepEqual(runs, [2]);
+  container.remove();
+});
+
+test('tokens: el borde de los controles llega a 3:1 sobre el panel y el botón', async () => {
+  const css = await (await fetch(new URL('../../css/tokens.css', import.meta.url))).text();
+  const luminance = (name) => {
+    const hex = new RegExp(`${name}: #([0-9a-f]{6});`).exec(css)[1];
+    const [r, g, b] = [0, 2, 4].map((at) => {
+      const v = parseInt(hex.slice(at, at + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const surface of ['--surface-panel', '--surface-raised']) {
+    const ratio = (luminance('--border-control') + 0.05) / (luminance(surface) + 0.05);
+    assert(ratio >= 3, `${surface}: ${ratio.toFixed(2)}`);
+  }
+});
+
 test('alerts: muestra, no repite, limita a tres, se cierra y se oculta sin avisos', () => {
   const container = document.createElement('div');
   container.setAttribute('role', 'alert');

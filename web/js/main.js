@@ -47,7 +47,6 @@ const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
 // Colores de las capas nuevas en el mapa de acabado (spec): mate, cromo y brillo.
 const SPEC_COLORS = ['matte', 'chrome', 'gloss'].map((id) => FINISHES.find((finish) => finish.id === id).color);
 const ADDABLE = ['fill', 'rect', 'ellipse', 'stripes', 'gradient', 'text', 'pattern', 'image'];
-const TYPE_NAMES = new Map([...LAYER_TYPE_NAMES, ['pattern', 'Diseño oficial']]);
 const DEFAULT_NAME = 'Diseño sin título';
 const OLD_DEFAULT_NAME = 'Livery sin título'; // nombre por defecto de versiones anteriores, ya recordado
 const MAX_TGA_BYTES = 4096 * 4096 * 4 + 1024;
@@ -122,9 +121,9 @@ function say(message) {
   renderStatus(statusbar, { message });
 }
 
-function fail(message) {
+function fail(message, action) {
   app.errors.push(message);
-  alerts.push(message);
+  alerts.push(message, action);
   renderStatus(statusbar, { message, error: true });
 }
 
@@ -223,7 +222,7 @@ function addLayer(type) {
   const layer = { type, props: defaultProps(type, car.paintSize, layerColors()) };
   if (type === 'pattern') layer.name = designName(template.patterns, layer.props.index);
   tabs.show('layers');
-  if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${TYPE_NAMES.get(type)}`);
+  if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${LAYER_TYPE_NAMES.get(type)}`);
 }
 
 // Añade `image` como capa de imagen del mapa activo. `mode` 'base' sustituye la capa de abajo y la
@@ -479,7 +478,7 @@ function renderPanels() {
     locked: layer.locked,
     selected: layer.id === state.selectedId,
     swatch: swatchOf(layer),
-    meta: `${TYPE_NAMES.get(layer.type) ?? layer.type}, ${Math.round(layer.opacity * 100)} %`,
+    meta: `${LAYER_TYPE_NAMES.get(layer.type) ?? layer.type},${Math.round(layer.opacity * 100)} %`,
   })), {
     onSelect: (id) => dispatch({ type: 'select', id }),
     onToggleVisible: (id) => toggle(id, 'visible'),
@@ -735,8 +734,19 @@ async function recover(entry) {
   try {
     return await recoverDocument(autosaveStore, codec, entry.key, entry.paintSize);
   } catch (e) {
-    fail(`No se pudo recuperar el trabajo autoguardado de ${entry.name}: ${e.message}`);
+    const { copyKey } = e;
+    fail(`No se pudo recuperar el trabajo autoguardado de ${entry.name}: ${e.message}`,
+      copyKey ? { label: 'Descargar copia', run: () => downloadCopy(copyKey) } : null);
     return null;
+  }
+}
+
+async function downloadCopy(copyKey) {
+  try {
+    const { name, bytes } = await autosaveStore.exportCopy(copyKey);
+    say(await saveBytes(name, bytes, 'application/zip') ? `Copia descargada: ${name}` : 'Descarga cancelada');
+  } catch (e) {
+    fail(`No se pudo descargar la copia: ${e.message}`);
   }
 }
 
@@ -1196,7 +1206,7 @@ function bindUi() {
   bindPaint3d(pane3d, canvas3d, { getViewer: () => viewer, paint: paintTool });
   bindOrbitKeys(canvas3d, () => viewer);
   bindAddMenu(document.getElementById('add-menu'), layerButtons.get('add'),
-    ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : TYPE_NAMES.get(type)]),
+    ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : LAYER_TYPE_NAMES.get(type)]),
     addLayer);
   for (const action of ['duplicate', 'up', 'down', 'delete']) {
     layerButtons.get(action).addEventListener('click', () => layerAction(action));

@@ -40,7 +40,7 @@ export const LAYER_TYPE_NAMES = new Map([
   ['gradient', 'Degradado'],
   ['text', 'Texto'],
   ['image', 'Imagen'],
-  ['pattern', 'Patrón'],
+  ['pattern', 'Diseño oficial'],
   ['raster', 'Pintura a mano'],
 ]);
 

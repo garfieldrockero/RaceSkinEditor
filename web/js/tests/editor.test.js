@@ -908,6 +908,31 @@ test('trazo en curso: el compositor lo muestra sin tocar el documento', () => {
   assertPixel(compositor, 32, 32, [0, 0, 0, 255]);
 });
 
+test('pincel: el borde no desvía el color', () => {
+  for (const color of ['#c8102e', '#10c82e']) {
+    const stroke = createStroke({ size: SIZE, color, diameter: 11.3 });
+    stroke.to(6.3, 9.7, false);
+    stroke.to(57.1, 40.2);
+    stroke.to(12.6, 55.4);
+    const canvas = stroke.flush();
+    stroke.to(50.5, 12.5); // sobre lo ya recoloreado
+    stroke.flush();
+    const want = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
+    const { data } = canvas.getContext('2d').getImageData(0, 0, SIZE, SIZE);
+    let solid = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] !== 255) continue;
+      solid++;
+      assertDeepEqual([data[i], data[i + 1], data[i + 2]], want, `píxel ${i / 4}`);
+    }
+    assert(solid > 500, `píxeles opacos: ${solid}`);
+  }
+});
+
+test('el tipo pattern se llama Diseño oficial', () => {
+  assertEqual(LAYER_TYPE_NAMES.get('pattern'), 'Diseño oficial');
+});
+
 test('cuentagotas: toma el color del compositor', () => {
   const { compositor } = renderLayers([rect(0, 0, 32, 32, '#12a4f0')]);
   assertEqual(sampleColor(compositor.canvas, 5.7, 5.2), '#12a4f0');

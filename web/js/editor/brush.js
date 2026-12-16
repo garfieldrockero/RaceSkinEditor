@@ -69,7 +69,8 @@ export function createStroke({
   if (base) ctx.drawImage(base, 0, 0, size, size);
   const coverage = newCanvas(size); // solo el trazo, sin la opacidad (que se aplica una vez)
   const cctx = coverage.getContext('2d');
-  const sprite = dabSprite(erase ? '#000000' : color.slice(0, 7), width, hardness);
+  const paint = erase ? '#000000' : color.slice(0, 7);
+  const sprite = dabSprite(paint, width, hardness);
   const half = sprite.width / 2;
   const spacing = Math.max(1, width * SPACING);
   let last = null;
@@ -119,6 +120,12 @@ export function createStroke({
   function flush() {
     for (const r of dirty) {
       if (!r || r.x1 <= r.x0 || r.y1 <= r.y0) continue;
+      // Apilar huellas en píxeles premultiplicados de 8 bits desvía el color hasta 1 nivel: se repone
+      // el exacto sobre el alfa acumulado, que no cambia.
+      cctx.globalCompositeOperation = 'source-atop';
+      cctx.fillStyle = paint;
+      cctx.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+      cctx.globalCompositeOperation = 'source-over';
       ctx.save();
       ctx.beginPath();
       ctx.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);

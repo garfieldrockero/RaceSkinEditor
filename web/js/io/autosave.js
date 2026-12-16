@@ -2,10 +2,12 @@
 // Base de datos `dbName` con un almacén de objetos `projects` y keyPath 'key'.
 // Cada registro: { key, car, savedAt, bytes, project, assets: [[id, Uint8Array], ...] }.
 // Un registro que no se puede leer no se borra: se copia a `<key>:corrupto:<savedAt>`, una clave que la
-// API pública no admite (no sale en list() ni se puede sobrescribir).
+// API pública no admite (no sale en list() ni se puede sobrescribir). Se guardan como mucho MAX_COPIES
+// por clave y se pueden descargar con exportCopy().
 
 import { IoError } from './errors.js';
-import { validateProject, checkPngHeader } from './project.js';
+import { validateProject, checkPngHeader, packProject } from './project.js';
+import { encodeZip } from './zip.js';
 
 const DB_VERSION = 1;
 const STORE_NAME = 'projects';
@@ -13,6 +15,9 @@ const KEY_RE = /^[a-z0-9_-]{1,64}$/;
 const MAX_ASSET_PIXELS = 64 * 1024 * 1024;
 const DEFAULT_MAX_BYTES = 256 * 1024 * 1024;
 const TEXT_ENCODER = new TextEncoder();
+const MAX_COPIES = 3;
+const COPY_KEY_RE = /^[a-z0-9_-]{1,64}:corrupto:[0-9.e+-]{1,32}$/;
+const ASSET_ID_RE = /^[a-z0-9_-]{1,32}$/;
 
 function validateKey(key) {
   if (typeof key !== 'string' || !KEY_RE.test(key)) {
@@ -125,28 +130,90 @@ function getRecord(db, key) {
   });
 }
 
-/** Copia el registro de `key`, tal cual, a su clave de apartados. */
+/**
+ * Copia el registro de `key`, tal cual, a su clave de apartados y purga los sobrantes: quedan la copia
+ * recién hecha y las más recientes hasta MAX_COPIES. Devuelve la clave de la copia, o null si no había
+ * registro.
+ */
 function copyAside(db, key) {
-  return withStore(db, 'readwrite', (store) => {
+  return withStore(db, 'readwrite', (store, setResult) => {
+    setResult(null);
     const request = store.get(key);
     request.onsuccess = () => {
       const record = request.result;
       if (record === undefined) return;
       const stamp = Number.isFinite(record.savedAt) ? record.savedAt : 0;
-      store.put({ ...record, key: `${key}:corrupto:${stamp}` });
+      const prefix = `${key}:corrupto:`;
+      const copyKey = `${prefix}${stamp}`;
+      store.put({ ...record, key: copyKey });
+      setResult(copyKey);
+      const listing = store.getAllKeys(IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+      listing.onsuccess = () => {
+        const age = (other) => Number(other.slice(prefix.length)) || 0;
+        const older = listing.result.filter((other) => other !== copyKey).sort((a, b) => age(b) - age(a));
+        for (const other of older.slice(MAX_COPIES - 1)) store.delete(other);
+      };
     };
   });
 }
 
 /**
- * Aparta el registro de `key`. Mientras no se consiga, la clave queda en `unpreserved` y saveRecord se
- * niega a sobrescribirla.
+ * Aparta el registro de `key` y devuelve la clave de la copia (o null). Mientras no se consiga, la clave
+ * queda en `unpreserved` y saveRecord se niega a sobrescribirla.
  */
 async function quarantineRecord(db, key, unpreserved) {
   validateKey(key);
   unpreserved.add(key);
-  await copyAside(db, key);
+  const copyKey = await copyAside(db, key);
   unpreserved.delete(key);
+  return copyKey;
+}
+
+/**
+ * ZIP sin validar con lo que haya en el registro: project.json y las imágenes. Los nombres de entrada
+ * salen de un patrón fijo, nunca del registro tal cual.
+ */
+async function packRaw(record) {
+  const json = JSON.stringify(record.project ?? null, null, 2);
+  const entries = [{ name: 'project.json', data: TEXT_ENCODER.encode(json) }];
+  const names = new Set();
+  const pairs = Array.isArray(record.assets) ? record.assets : [];
+  pairs.forEach((pair, index) => {
+    if (!Array.isArray(pair) || !(pair[1] instanceof Uint8Array)) return;
+    const [id, data] = pair;
+    let name = typeof id === 'string' && ASSET_ID_RE.test(id) ? `assets/${id}.png` : null;
+    if (name === null || names.has(name)) name = `assets/recurso.${index}.png`;
+    names.add(name);
+    entries.push({ name, data });
+  });
+  return encodeZip(entries);
+}
+
+/**
+ * El registro apartado como fichero descargable: un .skinproj si se puede empaquetar y, si no, un .zip
+ * con el project.json y las imágenes tal como estaban.
+ * @returns {Promise<{name: string, bytes: Uint8Array}>}
+ */
+async function exportCopy(db, copyKey) {
+  if (typeof copyKey !== 'string' || !COPY_KEY_RE.test(copyKey)) {
+    throw new IoError('autosave_key', 'La clave de la copia apartada no es válida.');
+  }
+  const record = await getRecord(db, copyKey);
+  if (record === undefined) throw new IoError('autosave_missing', 'La copia apartada ya no existe.');
+  const car = copyKey.slice(0, copyKey.indexOf(':'));
+  const date = new Date(record.savedAt);
+  const stamp = Number.isNaN(date.getTime()) ? 'sin-fecha' : date.toISOString().slice(0, 19).replace(/[-:]/g, '');
+  const base = `autoguardado-${car}-${stamp}`;
+  try {
+    const assets = new Map(record.assets);
+    return { name: `${base}.skinproj`, bytes: await packProject(record.project, assets) };
+  } catch (_invalid) {
+    try {
+      return { name: `${base}.zip`, bytes: await packRaw(record) };
+    } catch (error) {
+      throw storageError('No se pudo empaquetar la copia apartada.', error);
+    }
+  }
 }
 
 /** Valida los recursos de un proyecto antes de guardar. */
@@ -281,12 +348,15 @@ async function loadRecord(db, key, maxBytes, unpreserved) {
     return validateRecord(record, key, maxBytes);
   } catch (error) {
     let outcome = 'Se conserva una copia aparte.';
+    let copyKey = null;
     try {
-      await quarantineRecord(db, key, unpreserved);
+      copyKey = await quarantineRecord(db, key, unpreserved);
     } catch (_copyError) {
       outcome = 'No se ha podido copiar aparte y no se sobrescribirá.';
     }
-    throw new IoError('autosave_corrupt', `${error.message} ${outcome}`);
+    const failure = new IoError('autosave_corrupt', `${error.message} ${outcome}`);
+    failure.copyKey = copyKey;
+    throw failure;
   }
 }
 
@@ -327,6 +397,7 @@ export async function openAutosave({ dbName = 'skinsiracing', maxBytes = DEFAULT
     save: (key, input) => saveRecord(db, key, input, limit, unpreserved),
     load: (key) => loadRecord(db, key, limit, unpreserved),
     quarantine: (key) => quarantineRecord(db, key, unpreserved),
+    exportCopy: (copyKey) => exportCopy(db, copyKey),
     list: () => listRecords(db),
     remove: (key) => removeRecord(db, key),
   };

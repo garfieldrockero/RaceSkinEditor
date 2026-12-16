@@ -14,6 +14,7 @@
   /* Bordes */
   --border: #3b424c;
   --border-strong: #737e8d;
+  --border-control: #6b7583; /* 3:1 o más sobre panel y botón */
 
   /* Texto */
   --text: #e8ebef;
@@ -86,4 +87,13 @@
   --side-w: 320px;
   --header-h: 48px;
   --status-h: 36px;
+}
+
+/* En los controles, --border (tenue, para separar zonas) sube a --border-control. Los desactivados se
+   quedan con el tenue. */
+.btn:not(:disabled, [aria-disabled="true"]),
+.seg,
+.option,
+.gallery-item {
+  --border: var(--border-control);
 }
