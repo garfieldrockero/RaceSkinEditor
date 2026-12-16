@@ -71,7 +71,6 @@
 .pane { position: relative; min-inline-size: 0; min-block-size: 0; overflow: clip; background: var(--surface-canvas); }
 .pane-canvas { display: block; inline-size: 100%; block-size: 100%; }
 .canvas-2d { cursor: grab; touch-action: none; }
-.canvas-2d.is-dragging { cursor: grabbing; }
 .canvas-2d:focus-visible { outline-offset: -2px; }
 .pane-note, .pane-error {
   position: absolute;
@@ -220,6 +219,7 @@
   font-variant-numeric: tabular-nums;
 }
 .status-msg.is-error { color: var(--danger); }
+.status-pos { min-inline-size: 12ch; white-space: pre; }
 .status-msg { flex: 1; min-inline-size: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .zoom { display: flex; align-items: center; gap: var(--sp-1); }
 .zoom output { min-inline-size: 52px; text-align: center; color: var(--text); }

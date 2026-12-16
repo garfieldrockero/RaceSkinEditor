@@ -5,6 +5,8 @@ import { createStore, createEmptyDoc, nextLayerId, MAX_HISTORY } from '../editor
 import { validateLayerProps, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES } from '../editor/layers.js';
 import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
+import { layerBox, containsPoint, hitTest, createTextMeasurer } from '../editor/hittest.js';
+import { movePatch, scalePatch, rotatePatch, normalizeAngle } from '../editor/transform.js';
 import { validateProject } from '../io/project.js';
 
 // ---------------------------------------------------------------- utilidades
@@ -611,4 +613,127 @@ test('compositor: 20 capas a 2048x2048 (tiempos en window.__perf)', async () => 
   };
   console.log('perf', JSON.stringify(window.__perf));
   assert(cold < 15000 && full < 5000, `render demasiado lento: ${JSON.stringify(window.__perf)}`);
+});
+
+// ---------------------------------------------------------------- selección y transformación
+
+// Medidor falso: texto de 100 x 40 a tamaño 40.
+function fakeMeasure(p) {
+  const width = (100 * p.size) / 40;
+  const half = p.size / 2;
+  const left = { left: 0, center: width / 2, right: width }[p.align];
+  return { left, right: width - left, ascent: half, descent: half };
+}
+const GEO = { measureText: fakeMeasure, assets: new Map([['a1', { image: { width: 30, height: 10 } }]]) };
+const layerOf = (type, props, extra = {}) => ({ id: type, type, visible: true, locked: false, opacity: 1, props, ...extra });
+const boxed = (layer) => layerBox(layer, GEO);
+const inside = (layer, x, y) => containsPoint(layer, boxed(layer), x, y);
+const RECT = { x: 10, y: 20, w: 40, h: 20, rotation: 0, color: '#ff0000', radius: 0 };
+const TEXT = { text: '27', font: 'Arial', size: 40, weight: 900, x: 100, y: 100, rotation: 0, color: '#ffffff', align: 'center' };
+
+test('selección: contención de rectángulo, girado y con esquinas redondeadas', () => {
+  const rectLayer = layerOf('rect', RECT);
+  assert(inside(rectLayer, 30, 30) && inside(rectLayer, 11, 21));
+  assert(!inside(rectLayer, 9, 30) && !inside(rectLayer, 30, 41));
+  const turned = layerOf('rect', { ...RECT, rotation: 90 });
+  assert(inside(turned, 30, 48) && !inside(turned, 48, 30));
+  const round = layerOf('rect', { ...RECT, radius: 10 });
+  assert(!inside(round, 11, 21) && inside(round, 14, 24));
+});
+
+test('selección: contención de elipse, texto e imagen', () => {
+  const oval = layerOf('ellipse', { cx: 50, cy: 50, rx: 20, ry: 10, rotation: 0, color: '#ff0000' });
+  assert(inside(oval, 68, 50) && !inside(oval, 68, 58));
+  const text = layerOf('text', TEXT);
+  assert(inside(text, 149, 119) && !inside(text, 151, 100));
+  const left = layerOf('text', { ...TEXT, align: 'left' });
+  assertEqual(boxed(left).cx, 150);
+  const turned = boxed(layerOf('text', { ...TEXT, align: 'left', rotation: 90 }));
+  assert(Math.abs(turned.cx - 100) < 1e-9 && Math.abs(turned.cy - 150) < 1e-9, 'gira sobre el anclaje');
+  const image = layerOf('image', { asset: 'a1', x: 5, y: 5 });
+  assert(inside(image, 34, 14) && !inside(image, 36, 14));
+});
+
+test('selección: la capa de más arriba, sin relleno, patrón, franjas ni ocultas', () => {
+  const layers = [
+    layerOf('fill', { color: '#000000' }),
+    layerOf('rect', RECT, { id: 'below' }),
+    layerOf('rect', { ...RECT, x: 20 }, { id: 'above' }),
+    layerOf('rect', RECT, { id: 'hidden', visible: false }),
+    layerOf('stripes', { angle: 0, width: 8, gap: 8, offset: 0, colors: ['#ffffff'] }),
+    layerOf('pattern', { index: 0, colors: RGB }),
+  ];
+  assertEqual(hitTest(layers, 30, 30, GEO).id, 'above');
+  assertEqual(hitTest(layers, 15, 30, GEO).id, 'below');
+  assertEqual(hitTest(layers, 200, 200, GEO), null);
+});
+
+test('selección: el medidor de texto coincide con la tinta del compositor', () => {
+  const measureText = createTextMeasurer();
+  const props = { ...TEXT, size: 24, x: 32, y: 32, color: '#ff0000' };
+  const box = layerBox(layerOf('text', props), { measureText });
+  const { compositor } = renderLayers([{ type: 'text', props }]);
+  const data = compositor.canvas.getContext('2d').getImageData(0, 0, SIZE, SIZE).data;
+  for (let i = 3; i < data.length; i += 4) {
+    if (data[i] < 128) continue;
+    const x = ((i - 3) / 4) % SIZE;
+    const y = Math.floor((i - 3) / 4 / SIZE);
+    assert(Math.abs(x + 0.5 - box.cx) <= box.w / 2 + 1 && Math.abs(y + 0.5 - box.cy) <= box.h / 2 + 1,
+      `píxel (${x},${y}) fuera de la caja ${JSON.stringify(box)}`);
+  }
+});
+
+test('transformar: mover', () => {
+  assertDeepEqual(movePatch(layerOf('rect', RECT), 5, -3), { x: 15, y: 17 });
+  assertDeepEqual(movePatch(layerOf('text', TEXT), -10, 2), { x: 90, y: 102 });
+  assertDeepEqual(movePatch(layerOf('ellipse', { cx: 50, cy: 50 }), 1, 10), { cx: 51, cy: 60 });
+  assertEqual(movePatch(layerOf('fill', { color: '#000000' }), 1, 1), null);
+});
+
+test('transformar: escalar desde cada esquina, proporcional y girado', () => {
+  const layer = layerOf('rect', RECT);
+  const box = boxed(layer);
+  assertDeepEqual(scalePatch(layer, box, 1, 1, { x: 90, y: 60 }), { x: 10, y: 20, w: 80, h: 40 });
+  assertDeepEqual(scalePatch(layer, box, -1, -1, { x: 0, y: 0 }), { x: 0, y: 0, w: 50, h: 40 });
+  assertDeepEqual(scalePatch(layer, box, 1, 1, { x: 90, y: 40 }, true), { x: 10, y: 20, w: 72, h: 36 });
+  assertDeepEqual(scalePatch(layer, box, 1, 1, { x: -100, y: -100 }), { x: 10, y: 20, w: 1, h: 1 });
+  const turned = layerOf('rect', { ...RECT, rotation: 90 });
+  assertDeepEqual(scalePatch(turned, boxed(turned), 1, 1, { x: 0, y: 90 }), { x: -20, y: 30, w: 80, h: 40 });
+});
+
+test('transformar: escalar un texto cambia el tamaño y deja fija la esquina opuesta', () => {
+  const layer = layerOf('text', TEXT);
+  const patch = scalePatch(layer, boxed(layer), 1, 1, { x: 250, y: 160 });
+  assertDeepEqual(patch, { size: 80, x: 150, y: 120 });
+  const after = boxed(layerOf('text', { ...TEXT, ...patch }));
+  assertEqual(after.cx - after.w / 2, 50);
+  assertEqual(after.cy - after.h / 2, 80);
+});
+
+test('transformar: girar, con y sin pasos de 15°', () => {
+  const layer = layerOf('rect', RECT);
+  const box = boxed(layer); // centro (30, 30)
+  assertDeepEqual(rotatePatch(layer, box, { x: 30, y: 0 }, { x: 60, y: 30 }), { rotation: 90 });
+  const angle = ((37 - 90) * Math.PI) / 180;
+  const to = { x: 30 + 30 * Math.cos(angle), y: 30 + 30 * Math.sin(angle) };
+  assertDeepEqual(rotatePatch(layer, box, { x: 30, y: 0 }, to), { rotation: 37 });
+  assertDeepEqual(rotatePatch(layer, box, { x: 30, y: 0 }, to, true), { rotation: 30 });
+  assertEqual(normalizeAngle(190), -170);
+  const left = layerOf('text', { ...TEXT, align: 'left' }); // centro (150, 100)
+  assertDeepEqual(rotatePatch(left, boxed(left), { x: 150, y: 0 }, { x: 250, y: 100 }), { rotation: 90, x: 150, y: 50 });
+});
+
+test('transformar: un arrastre entero es un solo paso de deshacer', () => {
+  const store = storeWith([rect(10, 20, 40, 20, '#ff0000')]);
+  const start = store.getState().doc.layers[0];
+  for (const dx of [3, 9, 14]) {
+    store.dispatch({ type: 'updateLayer', id: start.id, patch: { props: movePatch(start, dx, dx) }, coalesce: 'canvas-1' });
+  }
+  assertEqual(store.getState().doc.layers[0].props.x, 24);
+  store.undo();
+  assertEqual(store.getState().doc.layers[0].props.x, 10);
+  assertEqual(store.getState().doc.layers[0].props.y, 20);
+  store.undo(); // el único paso que queda es el de añadir la capa
+  assertEqual(store.getState().doc.layers.length, 0);
+  assert(!store.canUndo());
 });

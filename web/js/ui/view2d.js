@@ -1,14 +1,19 @@
-// Vista 2D: la textura compuesta con las guías encima, con zoom y desplazamiento.
+// Vista 2D: la textura compuesta con las guías y la selección encima, con zoom y desplazamiento.
 import { token } from './dom.js';
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 16;
 const PAN_STEP = 48;
+const DRAG_THRESHOLD = 3; // px CSS antes de considerar que un clic es un arrastre
 
-// createView2D(canvas, { getScene, onZoom(scale), onUV(uv) })
+// createView2D(canvas, { getScene, onZoom(scale), onPointer(info|null), tool })
 //   getScene() -> { size, source: canvas, overlays: [{ image, alpha }] } | null
+//   onPointer({ x, y, u, v }) con el puntero en píxeles de plantilla; null al salir.
+//   tool (opcional): { down(screen, view) -> gesto|null, cursorFor(screen, view), key(event) -> bool,
+//     drawOverlay(ctx, view) }. Un gesto es { move(point, event), click(), end(), cancel(), pan }.
+//     Con null o pan: true se desplaza la vista. El botón central o espacio desplazan siempre.
 // scale: píxeles CSS por píxel de plantilla.
-export function createView2D(canvas, { getScene, onZoom, onUV }) {
+export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
   const ctx = canvas.getContext('2d');
   let scale = 1;
   let tx = 0;
@@ -16,6 +21,15 @@ export function createView2D(canvas, { getScene, onZoom, onUV }) {
   let fitted = true; // mientras no se toque el zoom, se reajusta al cambiar de tamaño
   let frame = 0;
   let drag = null;
+  let hover = false;
+  let spaceHeld = false;
+  let lastPointer = null;
+
+  const view = {
+    scale: () => scale,
+    toScreen: (x, y) => ({ x: tx + x * scale, y: ty + y * scale }),
+    toDoc: (x, y) => ({ x: (x - tx) / scale, y: (y - ty) / scale }),
+  };
 
   function applyFit() {
     const scene = getScene();
@@ -55,6 +69,7 @@ export function createView2D(canvas, { getScene, onZoom, onUV }) {
     ctx.strokeStyle = token('--border-strong');
     ctx.lineWidth = 1;
     ctx.strokeRect(tx - 0.5, ty - 0.5, side + 1, side + 1);
+    tool?.drawOverlay(ctx, view);
   }
 
   function requestDraw() {
@@ -90,37 +105,118 @@ export function createView2D(canvas, { getScene, onZoom, onUV }) {
     zoomBy(Math.exp(-delta * 0.0015), event.offsetX, event.offsetY);
   }, { passive: false });
 
+  function updateCursor() {
+    let cursor = 'grab';
+    if (drag?.panning) cursor = 'grabbing';
+    else if (drag) return; // durante un gesto se conserva el cursor con el que empezó
+    else if (!spaceHeld && lastPointer && tool) cursor = tool.cursorFor(lastPointer, view);
+    canvas.style.cursor = cursor;
+  }
+
+  function reportPointer(screen) {
+    const scene = getScene();
+    if (!scene) return;
+    const { x, y } = view.toDoc(screen.x, screen.y);
+    onPointer({ x, y, u: x / scene.size, v: y / scene.size });
+  }
+
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 && event.button !== 1) return;
+    if (drag || (event.button !== 0 && event.button !== 1)) return;
     event.preventDefault();
     canvas.focus({ preventScroll: true });
-    canvas.setPointerCapture(event.pointerId);
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    canvas.classList.add('is-dragging');
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch (_e) {
+      // un puntero que ya no está activo no se puede capturar
+    }
+    const screen = { x: event.offsetX, y: event.offsetY };
+    const forced = event.button === 1 || spaceHeld;
+    const gesture = forced || !tool ? null : tool.down(screen, view);
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+      gesture,
+      panning: !gesture || Boolean(gesture.pan),
+    };
+    if (drag.panning) updateCursor();
+    requestDraw();
   });
 
   canvas.addEventListener('pointermove', (event) => {
+    lastPointer = { x: event.offsetX, y: event.offsetY };
     if (drag && drag.id === event.pointerId) {
-      panBy(event.clientX - drag.x, event.clientY - drag.y);
-      drag.x = event.clientX;
-      drag.y = event.clientY;
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.moved && Math.hypot(dx, dy) >= DRAG_THRESHOLD) drag.moved = true;
+      if (drag.moved) {
+        if (drag.panning) {
+          panBy(dx, dy);
+          drag.x = event.clientX;
+          drag.y = event.clientY;
+        } else {
+          drag.gesture.move(view.toDoc(event.offsetX, event.offsetY), event);
+        }
+      }
     }
-    const scene = getScene();
-    if (!scene) return;
-    const u = (event.offsetX - tx) / (scene.size * scale);
-    const v = (event.offsetY - ty) / (scene.size * scale);
-    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) onUV({ u, v });
+    updateCursor();
+    reportPointer(lastPointer);
   });
 
-  const endDrag = () => {
+  const endDrag = (event) => {
+    if (!drag || drag.id !== event.pointerId) return;
+    const { gesture, moved } = drag;
     drag = null;
-    canvas.classList.remove('is-dragging');
+    if (event.type === 'pointerup' && !moved) gesture?.click?.();
+    gesture?.end?.();
+    updateCursor();
+    requestDraw();
   };
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
   canvas.addEventListener('lostpointercapture', endDrag);
 
+  canvas.addEventListener('pointerenter', () => {
+    hover = true;
+  });
+  canvas.addEventListener('pointerleave', () => {
+    hover = false;
+    lastPointer = null;
+    onPointer(null);
+  });
+
+  // Espacio + arrastrar desplaza la vista, con el puntero encima o con la vista enfocada.
+  const typing = (el) => el.matches?.('input, textarea, select') || el.closest?.('dialog');
+  function onSpace(event) {
+    if (event.code !== 'Space' || typing(event.target)) return;
+    const down = event.type === 'keydown';
+    if (down && !(hover || event.target === canvas)) return;
+    if (!down && !spaceHeld) return;
+    event.preventDefault(); // que no pulse el botón que tenga el foco
+    spaceHeld = down;
+    updateCursor();
+  }
+  document.addEventListener('keydown', onSpace);
+  document.addEventListener('keyup', onSpace);
+  window.addEventListener('blur', () => {
+    spaceHeld = false;
+  });
+
   canvas.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && drag?.gesture?.cancel && !drag.panning) {
+      event.preventDefault();
+      const { gesture, id } = drag;
+      drag = null;
+      gesture.cancel();
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      requestDraw();
+      return;
+    }
+    if (tool?.key(event)) {
+      event.preventDefault();
+      return;
+    }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const moves = {
       ArrowLeft: [PAN_STEP, 0], ArrowRight: [-PAN_STEP, 0], ArrowUp: [0, PAN_STEP], ArrowDown: [0, -PAN_STEP],

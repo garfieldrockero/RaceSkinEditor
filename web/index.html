@@ -59,7 +59,7 @@
     </section>
     <section id="view-2d" class="pane" aria-label="Plantilla 2D">
       <span class="pane-tag">Plantilla 2D</span>
-      <canvas class="pane-canvas canvas-2d" tabindex="0" role="application" aria-label="Plantilla de pintura. Flechas para desplazar, más y menos para el zoom, cero para ajustar."></canvas>
+      <canvas class="pane-canvas canvas-2d" tabindex="0" role="application" aria-label="Plantilla de pintura. Con una capa seleccionada, las flechas la mueven 1 píxel (10 con Mayús), Supr la borra, Control D la duplica y Escape quita la selección. Sin selección, las flechas desplazan la vista. Más y menos para el zoom, cero para ajustar."></canvas>
     </section>
   </div>
 </main>
@@ -95,7 +95,8 @@
 
 <footer id="statusbar" class="statusbar">
   <span class="status-msg" data-field="message" role="status">Cargando…</span>
-  <span data-field="uv">UV 0,000 / 0,000</span>
+  <span class="status-pos" data-field="xy" title="Posición del puntero en la plantilla, en píxeles">X –  Y –</span>
+  <span data-field="uv">UV – / –</span>
   <span data-field="size"></span>
   <div class="zoom" role="group" aria-label="Zoom de la plantilla">
     <button type="button" class="btn btn-icon btn-ghost" data-action="zoom-out" aria-label="Alejar" title="Alejar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-minus"></use></svg></button>

@@ -4,6 +4,7 @@ import { createStore, createEmptyDoc, nextLayerId } from './editor/store.js';
 import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile } from './editor/layers.js';
 import { createCompositor } from './editor/compositor.js';
 import { createRenderLoop } from './editor/scheduler.js';
+import { createTextMeasurer } from './editor/hittest.js';
 import { createViewer } from './viewer/viewer.js';
 import { decodeTGA, encodeTGA } from './io/tga.js';
 import { encodeZip } from './io/zip.js';
@@ -11,7 +12,8 @@ import { exportNames, saveBytes } from './io/files.js';
 import { loadTemplate } from './ui/templates.js';
 import { readImage } from './ui/image-import.js';
 import { createView2D } from './ui/view2d.js';
-import { renderToolbar, TOOLS } from './ui/toolbar.js';
+import { renderToolbar, setActiveTool, TOOLS } from './ui/toolbar.js';
+import { createTransformTool } from './ui/transform-tool.js';
 import { renderLayerList, bindAddMenu } from './ui/layers.js';
 import { createPropsPanel } from './ui/props.js';
 import { renderGuides, GUIDES } from './ui/guides.js';
@@ -314,6 +316,31 @@ function compose() {
 
 const renderLoop = createRenderLoop(compose);
 
+const transformTool = createTransformTool({
+  isReady: () => app.ready,
+  getLayers: () => (store ? layersOf(store.getState()) : []),
+  getSelected: selectedLayer,
+  getAssets: () => store?.getState().doc.assets,
+  select: (id) => dispatch({ type: 'select', id }),
+  patch: (id, props, gesture) => dispatch({ type: 'updateLayer', id, patch: { props }, coalesce: gesture }),
+  undo: () => store.undo(),
+  say,
+  measureText: createTextMeasurer(),
+});
+
+const TOOL_HINTS = {
+  select: 'Seleccionar: clic en una capa; arrastra para moverla, o usa las asas para escalar y girar.',
+  move: 'Mover: arrastra desde cualquier punto para mover la capa seleccionada.',
+  pan: 'Mover la vista: arrastra para desplazar la plantilla.',
+};
+
+function setTool(id) {
+  transformTool.setTool(id);
+  setActiveTool(toolbar, id);
+  view2d.requestDraw();
+  say(TOOL_HINTS[id]);
+}
+
 const view2d = createView2D(canvas2d, {
   getScene: () => {
     if (!car || !compositors || !store) return null;
@@ -327,7 +354,8 @@ const view2d = createView2D(canvas2d, {
     return { size: car.paintSize, source: compositors[store.getState().target].canvas, overlays };
   },
   onZoom: (zoom) => renderStatus(statusbar, { zoom }),
-  onUV: (uv) => renderStatus(statusbar, { uv }),
+  onPointer: (pointer) => renderStatus(statusbar, { pointer }),
+  tool: transformTool,
 });
 
 // ---------- Coche ----------
@@ -534,13 +562,24 @@ function onKey(event) {
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     if (key === 'z' && !event.shiftKey) undo();
     else if ((key === 'z' && event.shiftKey) || key === 'y') redo();
+    else if (key === 'd' && !event.shiftKey && (target === canvas2d || layerList.contains(target))) {
+      if (!event.repeat) layerAction('duplicate');
+    }
     else return;
     event.preventDefault();
     return;
   }
   if (event.ctrlKey || event.metaKey || event.altKey || target.matches?.('select')) return;
-  if (key === 'delete' && layerList.contains(target)) {
-    layerAction('delete');
+  if (key === 'delete' && (target === canvas2d || layerList.contains(target))) {
+    const layer = selectedLayer();
+    if (layer?.locked) say(`«${layer.name}» está bloqueada. Desbloquéala para borrarla.`);
+    else layerAction('delete');
+    event.preventDefault();
+    return;
+  }
+  const mode2d = TOOLS.find((item) => item.kind === 'mode' && item.key.toLowerCase() === key);
+  if (mode2d) {
+    setTool(mode2d.id);
     event.preventDefault();
     return;
   }
@@ -555,7 +594,7 @@ function onKey(event) {
 }
 
 function bindUi() {
-  renderToolbar(toolbar, { onAdd: addLayer });
+  renderToolbar(toolbar, { onAdd: addLayer, onMode: setTool });
   bindAddMenu(document.getElementById('add-menu'), layerButtons.get('add'),
     ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : LAYER_TYPE_NAMES.get(type)]),
     addLayer);
