@@ -1,0 +1,121 @@
+/* Componentes nuevos del diseñador: campo de color, deslizador con número, avisos,
+   galería de diseños y panel de acabados. Solo tokens de tokens.css. */
+
+/* Campo de color */
+.color-field { display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.color-field-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+.color-field .input { min-inline-size: 0; font-variant-numeric: tabular-nums; }
+
+/* Deslizador con número */
+.range-number { display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.range-number-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.range-number-entry { display: flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; }
+.range-number-entry .input {
+  inline-size: 7ch;
+  min-inline-size: 64px;
+  padding-inline: var(--sp-1);
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.range-number-unit { color: var(--text-muted); font-size: var(--fs-xs); }
+
+/* Avisos persistentes */
+.alerts { display: grid; gap: var(--sp-1); }
+.alerts[hidden] { display: none; }
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
+  border: 1px solid var(--warn);
+  border-radius: var(--r-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.alert-text { flex: 1; min-inline-size: 0; padding-block: var(--sp-1); overflow-wrap: anywhere; }
+.alert-close { flex: none; }
+
+/* Galería de diseños */
+.design-gallery { display: grid; gap: var(--sp-3); min-inline-size: 0; }
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--sp-2);
+}
+.gallery-item {
+  display: grid;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+  color: var(--text-muted);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.gallery-item:hover { background: var(--surface-hover); border-color: var(--border-strong); color: var(--text); }
+.gallery-item[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.gallery-thumb {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 1;
+  border-radius: var(--r-sm);
+  background: var(--surface-canvas);
+}
+.gallery-name {
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gallery-colors { display: grid; gap: var(--sp-2); }
+
+/* Panel de acabados */
+.finish-panel { display: grid; gap: var(--sp-2); min-inline-size: 0; }
+.finish-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: var(--sp-1); }
+.finish-btn { justify-content: flex-start; gap: var(--sp-2); padding-inline: var(--sp-2); font-size: var(--fs-xs); }
+.finish-swatch {
+  inline-size: 12px;
+  block-size: 12px;
+  flex: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--swatch, var(--surface-sunken));
+}
+.finish-label { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.finish-advanced {
+  padding: 0 var(--sp-2) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-sunken);
+}
+.finish-advanced > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--hit);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.finish-advanced[open] > summary { color: var(--text); }
+.finish-advanced-body { display: grid; gap: var(--sp-2); padding-block-start: var(--sp-1); }

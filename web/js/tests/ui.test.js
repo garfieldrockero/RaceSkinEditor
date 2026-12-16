@@ -1,0 +1,283 @@
+// Pruebas de los componentes nuevos de web/js/ui/.
+import { test, assert, assertEqual, assertDeepEqual, assertThrows } from './runner.js';
+import { colorField } from '../ui/color-field.js';
+import { rangeNumber } from '../ui/range-number.js';
+import { createAlerts } from '../ui/alerts.js';
+import { createDesignGallery } from '../ui/design-gallery.js';
+import { createFinishPanel } from '../ui/finish-panel.js';
+
+function mount(element) {
+  document.body.append(element);
+  return element;
+}
+
+function fire(element, type) {
+  element.dispatchEvent(new Event(type, { bubbles: true }));
+}
+
+test('colorField: acepta hexadecimal con y sin almohadilla, normaliza y rechaza lo inválido', () => {
+  const received = [];
+  let commits = 0;
+  const field = colorField({
+    label: 'Color',
+    value: '#112233',
+    onInput: (color) => received.push(color),
+    onCommit: () => { commits += 1; },
+  });
+  mount(field.element);
+  const [color, text] = field.element.querySelectorAll('input');
+  assertEqual(color.type, 'color');
+  assertEqual(text.type, 'text');
+  assertEqual(text.getAttribute('maxlength'), '7');
+  assertEqual(text.getAttribute('aria-label'), 'Color, en hexadecimal');
+
+  text.value = 'A1B2C3';
+  fire(text, 'input');
+  assertEqual(received.at(-1), '#a1b2c3');
+  assertEqual(text.value, '#a1b2c3');
+  assertEqual(color.value, '#a1b2c3');
+  assert(!text.hasAttribute('aria-invalid'));
+
+  text.value = '#00ff00';
+  fire(text, 'input');
+  assertEqual(received.at(-1), '#00ff00');
+  fire(text, 'change');
+  assertEqual(commits, 1);
+
+  const before = received.length;
+  text.value = '#12345';
+  fire(text, 'input');
+  assertEqual(text.getAttribute('aria-invalid'), 'true');
+  assertEqual(received.length, before);
+  text.value = 'zzzzzz';
+  fire(text, 'input');
+  assertEqual(text.getAttribute('aria-invalid'), 'true');
+  assertEqual(received.length, before);
+
+  color.value = '#abcdef';
+  fire(color, 'input');
+  assertEqual(received.at(-1), '#abcdef');
+  assertEqual(text.value, '#abcdef');
+  assert(!text.hasAttribute('aria-invalid'));
+  fire(color, 'change');
+  assertEqual(commits, 2);
+
+  field.set('0F0F0F');
+  assertEqual(color.value, '#0f0f0f');
+  assertEqual(text.value, '#0f0f0f');
+  assert(!text.hasAttribute('aria-invalid'));
+  field.element.remove();
+});
+
+test('rangeNumber: sincroniza deslizador y número y filtra valores no válidos', () => {
+  const values = [];
+  let commits = 0;
+  const field = rangeNumber({
+    label: 'Opacidad',
+    min: 0,
+    max: 100,
+    step: 5,
+    unit: '%',
+    onInput: (value) => values.push(value),
+    onCommit: () => { commits += 1; },
+  });
+  mount(field.element);
+  const [range, number] = field.element.querySelectorAll('input');
+  assertEqual(range.type, 'range');
+  assertEqual(number.type, 'number');
+  assertEqual(range.getAttribute('min'), '0');
+  assertEqual(range.getAttribute('max'), '100');
+  assertEqual(range.getAttribute('step'), '5');
+  assertEqual(range.getAttribute('aria-valuetext'), '0 %');
+
+  range.value = '40';
+  fire(range, 'input');
+  assertEqual(values.at(-1), 40);
+  assertEqual(number.value, '40');
+  assertEqual(range.getAttribute('aria-valuetext'), '40 %');
+  fire(range, 'change');
+  assertEqual(commits, 1);
+
+  number.value = '25';
+  fire(number, 'input');
+  assertEqual(values.at(-1), 25);
+  assertEqual(range.value, '25');
+  assert(!number.hasAttribute('aria-invalid'));
+  fire(number, 'change');
+  assertEqual(commits, 2);
+
+  const before = values.length;
+  number.value = '';
+  fire(number, 'input');
+  assertEqual(values.length, before);
+  assert(!number.hasAttribute('aria-invalid'));
+  number.value = '120';
+  fire(number, 'input');
+  assertEqual(values.length, before);
+  assertEqual(number.getAttribute('aria-invalid'), 'true');
+  number.value = '-5';
+  fire(number, 'input');
+  assertEqual(values.length, before);
+  assertEqual(number.getAttribute('aria-invalid'), 'true');
+  field.element.remove();
+});
+
+test('rangeNumber: set() no pisa el número enfocado si ya vale lo mismo', () => {
+  const field = rangeNumber({ label: 'Tamaño', min: 0, max: 100, onInput: () => {} });
+  mount(field.element);
+  const [, number] = field.element.querySelectorAll('input');
+  number.focus();
+  assertEqual(document.activeElement, number);
+  number.value = '05';
+  fire(number, 'input');
+  field.set(5);
+  assertEqual(number.value, '05');
+  field.set(7);
+  assertEqual(number.value, '7');
+  field.element.remove();
+});
+
+test('alerts: muestra, no repite, limita a tres, se cierra y se oculta sin avisos', () => {
+  const container = document.createElement('div');
+  container.setAttribute('role', 'alert');
+  mount(container);
+  const alerts = createAlerts(container);
+  assertEqual(container.hidden, true);
+
+  alerts.push('Primero');
+  assertEqual(container.hidden, false);
+  assertEqual(container.querySelectorAll('.alert').length, 1);
+  assert(container.textContent.includes('Primero'));
+  alerts.push('Primero');
+  assertEqual(container.querySelectorAll('.alert').length, 1);
+
+  alerts.push('Segundo');
+  alerts.push('Tercero');
+  assertEqual(container.querySelectorAll('.alert').length, 3);
+  alerts.push('Cuarto');
+  assertEqual(container.querySelectorAll('.alert').length, 3);
+  assert(!container.textContent.includes('Primero'));
+  assert(container.textContent.includes('Cuarto'));
+
+  const close = container.querySelector('.alert-close');
+  assert(close);
+  assertEqual(close.textContent.trim(), 'Cerrar aviso');
+  close.click();
+  assertEqual(container.querySelectorAll('.alert').length, 2);
+  container.querySelectorAll('.alert-close').forEach((button) => button.click());
+  assertEqual(container.querySelectorAll('.alert').length, 0);
+  assertEqual(container.hidden, true);
+
+  alerts.push('Quinto');
+  alerts.clear();
+  assertEqual(container.hidden, true);
+  assertEqual(container.children.length, 0);
+  container.remove();
+});
+
+test('designGallery: valida la plantilla, pinta botones y sincroniza estado', async () => {
+  const container = document.createElement('div');
+  mount(container);
+  const picked = [];
+  const colors = [];
+  let commits = 0;
+  const gallery = createDesignGallery(container, {
+    onPick: (index) => picked.push(index),
+    onColor: (i, color) => colors.push([i, color]),
+    onCommit: () => { commits += 1; },
+  });
+  assertThrows(() => gallery.load('../x', [0]));
+  assertEqual(container.querySelectorAll('.color-field').length, 3);
+
+  const pending = gallery.load('zz-no-existe', [2, 5]);
+  const buttons = container.querySelectorAll('.gallery-item');
+  assertEqual(buttons.length, 2);
+  assertEqual(buttons[0].textContent, 'Diseño 1');
+  assertEqual(buttons[1].textContent, 'Diseño 2');
+  const canvas = buttons[0].querySelector('canvas');
+  assert(canvas);
+  assertEqual(canvas.width, 160);
+  assertEqual(canvas.height, 160);
+
+  gallery.update({ index: 5, colors: ['#112233', '#445566', '#778899'] });
+  assertEqual(buttons[0].getAttribute('aria-pressed'), 'false');
+  assertEqual(buttons[1].getAttribute('aria-pressed'), 'true');
+  buttons[0].click();
+  assertEqual(picked.at(-1), 2);
+  buttons[1].click();
+  assertEqual(picked.at(-1), 5);
+
+  const textInputs = [...container.querySelectorAll('.color-field input[type="text"]')];
+  assertEqual(textInputs.length, 3);
+  textInputs[1].value = '#abcdef';
+  fire(textInputs[1], 'input');
+  assertDeepEqual(colors.at(-1), [1, '#abcdef']);
+  fire(textInputs[1], 'change');
+  assertEqual(commits, 1);
+
+  await pending;
+  gallery.dispose();
+  assertEqual(container.children.length, 0);
+  container.remove();
+});
+
+test('designGallery: un load nuevo sustituye al anterior', async () => {
+  const container = document.createElement('div');
+  mount(container);
+  const gallery = createDesignGallery(container, { onPick: () => {}, onColor: () => {}, onCommit: () => {} });
+  const first = gallery.load('zz-no-existe', [0, 1]);
+  const second = gallery.load('zz-no-existe', [3]);
+  assertEqual(container.querySelectorAll('.gallery-item').length, 1);
+  await Promise.all([first, second]);
+  assertEqual(container.querySelector('.gallery-name').textContent, 'Diseño 1');
+  gallery.dispose();
+  container.remove();
+});
+
+test('finishPanel: acabados, canales avanzados y update', () => {
+  const container = document.createElement('div');
+  mount(container);
+  const finishes = [
+    { id: 'gloss', label: 'Brillo', color: '#001000' },
+    { id: 'matte', label: 'Mate', color: '#00c800' },
+  ];
+  const chosen = [];
+  const channelCalls = [];
+  let commits = 0;
+  const panel = createFinishPanel(container, {
+    finishes,
+    onFinish: (color) => chosen.push(color),
+    onChannels: (channels) => channelCalls.push(channels),
+    onCommit: () => { commits += 1; },
+  });
+  const buttons = container.querySelectorAll('.finish-btn');
+  assertEqual(buttons.length, 2);
+  assertEqual(buttons[0].textContent, 'Brillo');
+  assertEqual(buttons[1].getAttribute('aria-pressed'), 'false');
+
+  panel.update('#00c800');
+  assertEqual(buttons[0].getAttribute('aria-pressed'), 'false');
+  assertEqual(buttons[1].getAttribute('aria-pressed'), 'true');
+  const numberInputs = [...container.querySelectorAll('.range-number input[type="number"]')];
+  assertEqual(numberInputs.length, 3);
+  assertDeepEqual(numberInputs.map((input) => input.value), ['0', '200', '0']);
+  assertEqual(container.querySelector('details > summary').textContent, 'Avanzado');
+  const labels = [...container.querySelectorAll('.range-number .field-label')].map((label) => label.textContent);
+  assertDeepEqual(labels, ['Metal', 'Rugosidad', 'Barniz']);
+
+  buttons[0].click();
+  assertEqual(chosen.at(-1), '#001000');
+  numberInputs[0].value = '120';
+  fire(numberInputs[0], 'input');
+  assertDeepEqual(channelCalls.at(-1), [120, 200, 0]);
+  fire(numberInputs[0], 'change');
+  assertEqual(commits, 1);
+
+  panel.update('#123456');
+  assertEqual(buttons[0].getAttribute('aria-pressed'), 'false');
+  assertEqual(buttons[1].getAttribute('aria-pressed'), 'false');
+  assertDeepEqual(numberInputs.map((input) => input.value), ['18', '52', '86']);
+  panel.update(null);
+  assertEqual(buttons[0].getAttribute('aria-pressed'), 'false');
+  container.remove();
+});

@@ -1,0 +1,152 @@
+// Galería de diseños (patrones oficiales) con miniaturas recoloreadas en el navegador.
+import { h } from './dom.js';
+import { recolorPixels } from '../editor/compositor.js';
+import { colorField } from './color-field.js';
+
+const KEY_RE = /^[a-z0-9_-]{1,32}$/;
+const THUMB = 160;
+const DEFAULT_COLORS = ['#ff0000', '#00ff00', '#0000ff'];
+
+function normalizeHex(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^#?([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?$/.exec(value.trim());
+  return match ? `#${match[1].toLowerCase()}` : null;
+}
+
+function patternIndex(value) {
+  if (Number.isInteger(value) && value >= 0 && value <= 999) return value;
+  if (typeof value === 'string') {
+    const match = /^(?:patterns\/)?([0-9]{1,3})(?:\.png)?$/.exec(value.trim());
+    if (match) {
+      const number = Number(match[1]);
+      if (number >= 0 && number <= 999) return number;
+    }
+  }
+  return null;
+}
+
+export function createDesignGallery(container, { onPick, onColor, onCommit } = {}) {
+  const state = { index: null, colors: [...DEFAULT_COLORS] };
+  let colorsKey = DEFAULT_COLORS.join(',');
+  let items = [];
+  let loadToken = 0;
+
+  const grid = h('div', { class: 'gallery-grid', role: 'group', 'aria-label': 'Diseños' });
+
+  function paintItem(item) {
+    if (!item.data) return;
+    const pixels = new ImageData(new Uint8ClampedArray(item.data.data), THUMB, THUMB);
+    if (Array.isArray(state.colors) && state.colors.length === 3) recolorPixels(pixels.data, state.colors);
+    item.ctx.putImageData(pixels, 0, 0);
+  }
+
+  function setColors(colors, updateFields) {
+    const normalized = [0, 1, 2].map((i) => normalizeHex(colors[i]) ?? state.colors[i]);
+    const key = normalized.join(',');
+    const changed = key !== colorsKey;
+    state.colors = normalized;
+    colorsKey = key;
+    if (updateFields) colorFields.forEach((field, i) => field.set(normalized[i]));
+    if (changed) for (const item of items) paintItem(item);
+  }
+
+  const colorFields = DEFAULT_COLORS.map((initial, i) => colorField({
+    label: `Color ${i + 1}`,
+    value: initial,
+    onInput: (color) => {
+      const next = state.colors.slice();
+      next[i] = color;
+      setColors(next, false);
+      onColor?.(i, color);
+    },
+    onCommit: () => onCommit?.(),
+  }));
+  const colorsBox = h('div', { class: 'gallery-colors' }, ...colorFields.map((field) => field.element));
+
+  if (container.classList) container.classList.add('design-gallery');
+  container.replaceChildren(grid, colorsBox);
+
+  function matches(item, index) {
+    if (index === null || index === undefined) return false;
+    const wanted = patternIndex(index);
+    if (wanted !== null && item.pattern !== null) return item.pattern === wanted;
+    return item.raw === index;
+  }
+
+  function applyActive() {
+    for (const item of items) {
+      item.button.setAttribute('aria-pressed', matches(item, state.index) ? 'true' : 'false');
+    }
+  }
+
+  function makeItem(raw, position) {
+    const pattern = patternIndex(raw);
+    const canvas = h('canvas', { class: 'gallery-thumb', 'aria-hidden': 'true' });
+    canvas.width = THUMB;
+    canvas.height = THUMB;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const item = { raw, pattern, position, canvas, ctx, data: null, button: null };
+    item.button = h('button', {
+      type: 'button',
+      class: 'gallery-item',
+      'aria-pressed': 'false',
+      on: { click: () => onPick?.(item.pattern ?? item.raw) },
+    }, canvas, h('span', { class: 'gallery-name', text: `Diseño ${position + 1}` }));
+    return item;
+  }
+
+  function load(templateKey, patterns) {
+    if (typeof templateKey !== 'string' || !KEY_RE.test(templateKey)) {
+      throw new Error('Nombre de plantilla no válido.');
+    }
+    const list = Array.isArray(patterns) ? patterns : [];
+    loadToken += 1;
+    const mine = loadToken;
+    items = list.map((raw, position) => makeItem(raw, position));
+    grid.replaceChildren(...items.map((item) => item.button));
+    applyActive();
+
+    const run = async () => {
+      const loading = items;
+      for (const item of loading) {
+        if (mine !== loadToken) return;
+        if (item.pattern === null) continue;
+        const file = `${String(item.pattern).padStart(3, '0')}.png`;
+        const url = `/templates/${templateKey}/patterns/${file}`;
+        let image = new Image();
+        image.src = url;
+        try {
+          await image.decode();
+        } catch (_error) {
+          image = null;
+          continue;
+        }
+        if (mine !== loadToken) return;
+        item.ctx.clearRect(0, 0, THUMB, THUMB);
+        item.ctx.drawImage(image, 0, 0, THUMB, THUMB);
+        item.data = item.ctx.getImageData(0, 0, THUMB, THUMB);
+        image = null;
+        if (mine !== loadToken) return;
+        paintItem(item);
+      }
+    };
+    return run();
+  }
+
+  function update({ index, colors } = {}) {
+    if (index !== undefined) {
+      state.index = index;
+      applyActive();
+    }
+    if (Array.isArray(colors)) setColors(colors, true);
+  }
+
+  function dispose() {
+    loadToken += 1;
+    items = [];
+    grid.replaceChildren();
+    container.replaceChildren();
+  }
+
+  return { load, update, dispose };
+}
