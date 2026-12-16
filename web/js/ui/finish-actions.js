@@ -2,6 +2,7 @@
 import { createFinishPanel } from './finish-panel.js';
 import { FINISHES, channelsToColor, finishIdFor, finishLayerFor, tintImage } from '../editor/finishes.js';
 import { MAX_ASSET_PIXELS } from '../editor/brush.js';
+import { canAddLayer, isValidId, LAYER_LIMIT_MESSAGE } from '../editor/store.js';
 
 const AUTO_NAME = 'Acabado: ';
 
@@ -142,6 +143,9 @@ export function createFinishActions(container, api) {
     try {
       let layer = null;
       if (finish) {
+        // Antes de crear el recurso teñido: si la capa no va a entrar, quedaría huérfano.
+        if (!old && !canAddLayer(api.getStore().getState().doc)) throw new Error(LAYER_LIMIT_MESSAGE);
+        if (!isValidId(id)) throw new Error('el identificador de la capa es demasiado largo.');
         layer = finishLayerFor(paintLayer, finish.color) ?? tintedLayer(paintLayer, finish);
       }
       const at = old ? specLayers().indexOf(old) : insertionIndex(paintLayer.id);
@@ -149,6 +153,8 @@ export function createFinishActions(container, api) {
       if (layer) api.getStore().dispatch({ type: 'addLayer', target: 'spec', index: at, layer, coalesce });
     } catch (e) {
       api.fail(`No se pudo aplicar el acabado: ${e.message}`);
+      api.dispatch({ type: 'select', id: paintLayer.id });
+      return;
     }
     api.dispatch({ type: 'select', id: paintLayer.id });
     api.say(finish

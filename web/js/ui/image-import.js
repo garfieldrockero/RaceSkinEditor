@@ -1,7 +1,7 @@
 // Lee un PNG o JPG del usuario. Las dimensiones se comprueban en la cabecera antes de decodificar.
 
 import { readFile } from '../io/files.js';
-import { checkImageBytes } from '../io/image-check.js';
+import { checkImageBytes, isBogusJpegMarker } from '../io/image-check.js';
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_IMAGE_SIDE = 4096;
@@ -21,6 +21,7 @@ function jpegInfo(view) {
   while (p + 9 < view.byteLength) {
     if (view.getUint8(p) !== 0xff) return null;
     const marker = view.getUint8(p + 1);
+    if (isBogusJpegMarker(marker)) return null;
     if (marker === 0xff) { // relleno
       p += 1;
       continue;
@@ -50,9 +51,18 @@ export async function readImage(file) {
   }
   // Un fichero cortado se dibuja a medias sin avisar: se comprueba entero antes de decodificar.
   checkImageBytes(new Uint8Array(buffer));
+  let bitmap;
   try {
-    return await createImageBitmap(new Blob([buffer], { type }));
+    bitmap = await createImageBitmap(new Blob([buffer], { type }));
   } catch (cause) {
     throw new Error(BAD_FILE, { cause });
   }
+  // Segunda barrera: lo decodificado tiene que ser lo que anunciaba la cabecera (o girado, por EXIF).
+  const asHeader = (bitmap.width === width && bitmap.height === height)
+    || (bitmap.width === height && bitmap.height === width);
+  if (!asHeader || bitmap.width > MAX_IMAGE_SIDE || bitmap.height > MAX_IMAGE_SIDE) {
+    bitmap.close();
+    throw new Error(BAD_FILE);
+  }
+  return bitmap;
 }

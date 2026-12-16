@@ -36,6 +36,14 @@ function checkPng(bytes) {
   throw damaged();
 }
 
+/**
+ * Marcadores que no pueden ir en la cabecera de un JPEG (0x00 y 0x02-0xBF). No llevan longitud: libjpeg los
+ * trata como basura y sigue buscando, así que saltar un «segmento» tras ellos escondería otra imagen.
+ */
+export function isBogusJpegMarker(marker) {
+  return marker === 0x00 || (marker >= 0x02 && marker <= 0xbf);
+}
+
 // Se recorren los segmentos hasta el primer SOS (así no cuenta la miniatura que pueda ir en EXIF) y el
 // fin de imagen (FF D9) tiene que aparecer después.
 function checkJpeg(bytes) {
@@ -43,6 +51,7 @@ function checkJpeg(bytes) {
   while (p + 4 <= bytes.length) {
     if (bytes[p] !== 0xff) throw damaged();
     const marker = bytes[p + 1];
+    if (isBogusJpegMarker(marker)) throw damaged();
     if (marker === 0xff) { // relleno
       p += 1;
       continue;

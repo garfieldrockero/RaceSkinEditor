@@ -11,6 +11,9 @@ import { findSlots, slotRotation } from '../editor/guide-slots.js';
 import { centerPatch } from '../editor/align.js';
 import { validateLayerProps } from '../editor/layers.js';
 import { layerBox } from '../editor/hittest.js';
+import { readImage } from '../ui/image-import.js';
+import { createFinishActions } from '../ui/finish-actions.js';
+import { createStore, createEmptyDoc } from '../editor/store.js';
 
 // ---------------------------------------------------------------- image-check
 
@@ -60,6 +63,66 @@ test('image-check: JPEG truncado y otros formatos', async () => {
   assertThrows(() => checkImageBytes(thumb), 'image_damaged');
   assertThrows(() => checkImageBytes(new TextEncoder().encode('GIF89a......')), 'image_type');
   assertThrows(() => checkImageBytes(new Uint8Array(0)), 'image_type');
+});
+
+// ---------------------------------------------------------------- JPEG con marcador falso
+
+// JPEG en gris sin datos útiles: DQT, SOF, dos DHT, SOS y EOI.
+function jpegBody(side) {
+  const table = (id) => [0xff, 0xc4, 0x00, 0x14, id, 0x01, ...new Array(16).fill(0)];
+  return [
+    0xff, 0xdb, 0x00, 0x43, 0x00, ...new Array(64).fill(0x10),
+    0xff, 0xc0, 0x00, 0x0b, 0x08, side >> 8, side & 255, side >> 8, side & 255, 0x01, 0x01, 0x11, 0x00,
+    ...table(0x00), ...table(0x10),
+    0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00,
+  ];
+}
+
+// El mismo fichero que out/r-f2-seg2/hidden<side>.jpg: la imagen grande va tras FF 00, que libjpeg ignora y
+// un lector que salte por longitud no ve; detrás, una de 8x8.
+function hiddenJpeg(side) {
+  const hidden = [...jpegBody(side), 0xff, 0xd9];
+  return new Uint8Array([
+    0xff, 0xd8, 0xff, 0x00, 0x00, hidden.length + 2, ...hidden, ...jpegBody(8), 0x00, 0xff, 0xd9,
+  ]);
+}
+
+async function withBitmapStub(stub, fn) {
+  const original = window.createImageBitmap;
+  window.createImageBitmap = stub;
+  try {
+    await fn();
+  } finally {
+    window.createImageBitmap = original;
+  }
+}
+
+test('image-import: un JPEG que esconde otro tras FF 00 se rechaza sin decodificar', async () => {
+  let decoded = 0;
+  await withBitmapStub(async () => {
+    decoded += 1;
+    return { width: 8, height: 8, close() {} };
+  }, async () => {
+    for (const side of [6000, 12000]) {
+      const bytes = hiddenJpeg(side);
+      assertEqual(bytes.length, 283);
+      assertThrows(() => checkImageBytes(bytes), 'image_damaged');
+      await assertRejects(() => readImage(new File([bytes], 'logo.jpg')));
+    }
+  });
+  assertEqual(decoded, 0);
+});
+
+test('image-import: se descarta un bitmap que no mide lo que dice la cabecera', async () => {
+  const png = await encoded('image/png');
+  let closed = 0;
+  const sized = (width, height) => async () => ({ width, height, close() { closed += 1; } });
+  await withBitmapStub(sized(6000, 6000), () => assertRejects(() => readImage(new File([png], 'logo.png'))));
+  assertEqual(closed, 1);
+  await withBitmapStub(sized(64, 64), async () => {
+    assertEqual((await readImage(new File([png], 'logo.png'))).width, 64);
+  });
+  assertEqual(closed, 1);
 });
 
 // ---------------------------------------------------------------- ficheros
@@ -354,4 +417,39 @@ test('align: centerPatch centra la caja, no el anclaje', () => {
   const box = layerBox(text, { measureText: offCentre, assets: new Map() });
   assertDeepEqual(centerPatch(text, box, SIZE, 'x'), { x: 974, y: 200 });
   assertEqual(centerPatch(layerOf('fill', { color: '#000000' }), null, SIZE, 'x'), null);
+});
+
+test('finish-actions: si la capa no cabe no se crea el recurso teñido', () => {
+  const image = document.createElement('canvas');
+  image.width = 4;
+  image.height = 4;
+  const assets = new Map([['a1', { image, name: 'logo.png', mime: 'image/png' }]]);
+  const picture = (id) => ({
+    id, type: 'image', name: id, visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false,
+    props: { asset: 'a1' },
+  });
+  const filler = Array.from({ length: 499 }, (_, i) => ({ ...picture(`x${i}`), type: 'fill', props: { color: '#000000' } }));
+  const cases = [
+    [picture('l1'), filler], // 500 capas
+    [picture('l'.repeat(31)), []], // «f-<id>» no es un id válido
+  ];
+  for (const [layer, rest] of cases) {
+    const store = createStore({ ...createEmptyDoc('mx52016'), layers: [layer, ...rest], assets });
+    const failures = [];
+    const said = [];
+    createFinishActions(document.createElement('div'), {
+      getStore: () => store,
+      isReady: () => true,
+      getSelected: () => null,
+      dispatch: () => true,
+      brushing: () => false,
+      setBrushColor() {},
+      say: (message) => said.push(message),
+      fail: (message) => failures.push(message),
+    }).apply(layer, 'matte');
+    assertEqual(failures.length, 1);
+    assertEqual(said.length, 0);
+    assertEqual(store.getState().doc.assets.size, 1);
+    assertEqual(store.getState().doc.spec.layers.length, 0);
+  }
 });

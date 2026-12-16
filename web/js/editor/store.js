@@ -29,6 +29,11 @@ const MAX_STRING = 200;
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
 const PATCH_KEYS = new Set(['name', 'visible', 'locked', 'opacity', 'blend', 'mirror', 'props']);
 
+/** ¿Sirve este texto como id de capa o de recurso? */
+export function isValidId(id) {
+  return typeof id === 'string' && ID_RE.test(id);
+}
+
 export function createEmptyDoc(car, size = 2048) {
   return {
     format: 'skinsiracing-project', version: 1, car, size, layers: [], spec: { layers: [] }, assets: new Map(),
