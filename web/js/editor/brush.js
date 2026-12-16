@@ -2,7 +2,7 @@
 // recurso de la capa en un solo paso de deshacer. Los canvas ya entregados al documento no se vuelven a
 // tocar: el historial y el compositor los comparan por identidad.
 
-import { nextLayerId } from './store.js';
+import { nextLayerId, canAddLayer, LAYER_LIMIT_MESSAGE } from './store.js';
 import { LAYER_TYPE_NAMES } from './layers.js';
 
 export const MIN_DIAMETER = 1;
@@ -185,6 +185,7 @@ export function commitStroke(store, { layerId = null, image, target }) {
   const { doc } = store.getState();
   const list = target === 'spec' ? doc.spec.layers : doc.layers;
   if (layerId !== null && !list.some((layer) => layer.id === layerId)) return null;
+  if (layerId === null && !canAddLayer(doc)) throw new TypeError(LAYER_LIMIT_MESSAGE);
   const asset = freeAssetId(doc);
   const name = LAYER_TYPE_NAMES.get('raster');
   store.dispatch({ type: 'addAsset', id: asset, image, name: `${name}.png`, mime: 'image/png' });

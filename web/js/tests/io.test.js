@@ -8,6 +8,7 @@ import {
   validateProject, packProject, unpackProject, registerLayerType, checkPngHeader,
 } from '../io/project.js';
 import { exportNames, readFile } from '../io/files.js';
+import { isTexturePath } from '../io/paths.js';
 
 // ---------------------------------------------------------------- utilidades
 
@@ -640,6 +641,52 @@ test('proyecto: cabecera PNG', () => {
   assertThrows(() => checkPngHeader(pngBytes(4097, 1), 'x'), 'project_asset');
   assertThrows(() => checkPngHeader(pngBytes(0, 1), 'x'), 'project_asset');
   assertThrows(() => checkPngHeader(new Uint8Array(10), 'x'), 'project_asset');
+});
+
+test('proyecto: las props salen solo con las claves de su tipo', () => {
+  const p = makeProject();
+  p.layers[0].props.color2 = 'url(/x)';
+  p.layers[0].props.asset = 'nada';
+  p.layers[1].props.color = { toString: 1 };
+  const clean = validateProject(p);
+  assertDeepEqual(clean.layers[0].props, makeProject().layers[0].props);
+  assertDeepEqual(clean.layers[1].props, makeProject().layers[1].props);
+});
+
+test('proyecto: no se empaqueta lo que luego no se podría abrir', async () => {
+  const project = makeProject();
+  const big = new Uint8Array(80 * 1024 * 1024 + 1);
+  big.set(pngBytes(8, 8));
+  await assertRejects(() => packProject(project, new Map([['a1', big]])), 'project_asset');
+
+  // Cuatro recursos de 70 MiB pasan de los 256 MiB en total (el mismo buffer: no se llega a copiar).
+  const medium = big.subarray(0, 70 * 1024 * 1024);
+  const assets = new Map();
+  for (let i = 1; i <= 4; i++) {
+    project.assets[`a${i}`] = { mime: 'image/png', name: `${i}.png` };
+    assets.set(`a${i}`, medium);
+  }
+  await assertRejects(() => packProject(project, assets), 'project_asset');
+
+  // project.json de más de 4 MiB, con un tipo que admite props voluminosas.
+  registerLayerType('voluminosa', () => {});
+  const props = {};
+  for (let i = 0; i < 64; i++) props[`k${i}`] = 'x'.repeat(200);
+  const heavy = makeProject();
+  heavy.layers = Array.from({ length: 400 }, (_v, i) => ({ ...heavy.layers[0], id: `c${i}`, type: 'voluminosa', props }));
+  heavy.assets = {};
+  await assertRejects(() => packProject(heavy, new Map()), 'project_invalid');
+});
+
+test('rutas: solo textures/<nombre>.png', () => {
+  assert(isTexturePath('textures/car_decal-2.png'));
+  for (const bad of [
+    'textures/%2e%2e/%2e%2e/x.png', 'textures/.\t./x.png', 'textures/.\n./x.png', 'textures/../x.png',
+    'textures/a/b.png', 'textures\\x.png', '/textures/x.png', 'textures/x.png?y', 'textures/x.jpg', 'textures/.png',
+    null, 5,
+  ]) {
+    assertEqual(isTexturePath(bad), false, `no debe admitir ${JSON.stringify(bad)}`);
+  }
 });
 
 // ---------------------------------------------------------------- ficheros

@@ -1,5 +1,6 @@
 // Materials of the car preview. The GLB only carries names and extras; every look is defined here.
 import * as THREE from 'three';
+import { isTexturePath } from '../io/paths.js';
 
 // Order of preference of the neutral looks, matched against the source material name.
 const NEUTRAL_LOOKS = [
@@ -84,16 +85,6 @@ const AUX_SUFFIX = /_(?:spec|nrm|normal|ao|ambocc|lm)\.mip$/i;
 const NORMAL_SUFFIX = /_(?:nrm|normal)\.mip$/i;
 const AO_SUFFIX = /_(?:ao|ambocc)\.mip$/i;
 
-function isAllowedPath(path) {
-  return (
-    typeof path === 'string' &&
-    path.startsWith('textures/') &&
-    !path.includes('..') &&
-    !path.includes('\\') &&
-    path.endsWith('.png')
-  );
-}
-
 function findPath(files, test) {
   for (const key of Object.keys(files)) {
     if (test(key)) return files[key];
@@ -102,7 +93,7 @@ function findPath(files, test) {
 }
 
 function loadTexture(loader, baseUrl, path, colorSpace) {
-  if (!isAllowedPath(path)) return null;
+  if (!isTexturePath(path)) return null;
   const url = new URL(path, baseUrl);
   if (url.origin !== baseUrl.origin) return null;
   const texture = loader.load(url.href);
@@ -123,7 +114,7 @@ export function texturedMaterial(name, files, baseUrl, loader, cache) {
   if (!files || typeof files !== 'object') return null;
 
   const basePath = findPath(files, (key) => /\.mip$/i.test(key) && !AUX_SUFFIX.test(key));
-  if (!isAllowedPath(basePath)) return null;
+  if (!isTexturePath(basePath)) return null;
 
   const map = loadTexture(loader, baseUrl, basePath, THREE.SRGBColorSpace);
   if (!map) return null;

@@ -18,6 +18,12 @@ export const MAX_HISTORY = 100;
 // olvidan los pasos más antiguos.
 export const MAX_HISTORY_PIXELS = 192 * 1024 * 1024;
 const MAX_LAYERS = 500;
+export const LAYER_LIMIT_MESSAGE = `No se admiten más de ${MAX_LAYERS} capas.`;
+
+/** ¿Cabe una capa más en el documento? Se cuentan las de pintura y las del spec. */
+export function canAddLayer(doc) {
+  return doc.layers.length + doc.spec.layers.length < MAX_LAYERS;
+}
 const MAX_ASSETS = 200;
 const MAX_STRING = 200;
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
@@ -142,9 +148,7 @@ function checkFields(layer) {
 function addLayer(doc, target, action) {
   const input = action.layer;
   if (input === null || typeof input !== 'object') throw new TypeError('addLayer: falta la capa.');
-  if (doc.layers.length + doc.spec.layers.length >= MAX_LAYERS) {
-    throw new TypeError(`No se admiten más de ${MAX_LAYERS} capas.`);
-  }
+  if (!canAddLayer(doc)) throw new TypeError(LAYER_LIMIT_MESSAGE);
   const id = input.id ?? nextLayerId(doc);
   if (!ID_RE.test(id) || [...doc.layers, ...doc.spec.layers].some((l) => l.id === id)) {
     throw new TypeError('addLayer: id de capa no válido o repetido.');
@@ -217,9 +221,7 @@ function duplicateLayer(doc, target, action) {
   const list = listOf(doc, target);
   const index = list.findIndex((l) => l.id === action.id);
   if (index < 0) return null;
-  if (doc.layers.length + doc.spec.layers.length >= MAX_LAYERS) {
-    throw new TypeError(`No se admiten más de ${MAX_LAYERS} capas.`);
-  }
+  if (!canAddLayer(doc)) throw new TypeError(LAYER_LIMIT_MESSAGE);
   const id = nextLayerId(doc);
   const source = list[index];
   const copy = deepFreeze({ ...source, id, name: `${source.name} copia`.slice(0, MAX_STRING) });

@@ -24,6 +24,8 @@ const MAX_PROPS_KEYS = 64;
 const MAX_PROPS_ARRAY = 256;
 const MAX_PROJECT_JSON = 4 * 1024 * 1024;
 const MAX_ASSET_BYTES = 80 * 1024 * 1024;
+// Todo el ZIP descomprimido (r-parsers-2 N2: un proyecto razonable, muy por debajo de la RAM).
+const MAX_TOTAL_BYTES = 256 * 1024 * 1024;
 const MAX_ASSET_SIDE = 4096;
 // Suma de píxeles de todos los recursos: decodificados ocupan 4 bytes cada uno (unos 256 MiB).
 const MAX_ASSET_PIXELS = 64 * 1024 * 1024;
@@ -79,10 +81,19 @@ function cleanJson(v, depth, where) {
   return fail(`${where} contiene un valor que no es JSON.`);
 }
 
+/** Objeto nuevo solo con las claves de `keys` presentes en `source`. */
+export function pickProps(source, keys) {
+  const out = {};
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(source, key) && source[key] !== undefined) out[key] = source[key];
+  }
+  return out;
+}
+
 /**
  * Registra el validador de `props` de un tipo de capa. El validador recibe (props, ctx) y puede lanzar
- * IoError (o cualquier error, que se convierte en project_invalid) o devolver las props saneadas;
- * si devuelve undefined se usa la copia saneada genérica.
+ * IoError (o cualquier error, que se convierte en project_invalid) o devolver las props saneadas, que
+ * deben llevar solo las claves de su tipo; si devuelve undefined se usa la copia saneada genérica.
  */
 export function registerLayerType(type, validateProps) {
   if (typeof type !== 'string' || !ID_RE.test(type)) {
@@ -98,12 +109,14 @@ registerLayerType('fill', (props) => {
   if (typeof props.color !== 'string' || !COLOR_RE.test(props.color)) {
     fail('una capa de relleno necesita un color #rrggbb o #rrggbbaa.');
   }
+  return pickProps(props, ['color']);
 });
 
 registerLayerType('image', (props, ctx) => {
   if (typeof props.asset !== 'string' || !ctx.assets.has(props.asset)) {
     fail('una capa de imagen apunta a un recurso que no existe en el proyecto.');
   }
+  return pickProps(props, ['asset', 'x', 'y', 'w', 'h', 'rotation']);
 });
 
 function validateLayer(layer, where, ctx, seenIds) {
@@ -236,13 +249,25 @@ export async function packProject(project, assets) {
       throw new IoError('project_asset', `El recurso «${id}» no está declarado en el proyecto.`);
     }
   }
-  const entries = [{ name: 'project.json', data: new TextEncoder().encode(JSON.stringify(clean)) }];
+  // Mismos topes que al abrir: no se guarda un proyecto que luego no se pueda leer.
+  const json = new TextEncoder().encode(JSON.stringify(clean));
+  if (json.length > MAX_PROJECT_JSON) {
+    throw new IoError('project_invalid', 'El proyecto tiene demasiados datos de capas para guardarlo (más de 4 MiB).');
+  }
+  const entries = [{ name: 'project.json', data: json }];
+  let total = json.length;
   for (const id of declared) {
     const bytes = assets.get(id);
     if (bytes === undefined) throw new IoError('project_missing', `Falta el recurso «${id}» del proyecto.`);
+    if (bytes.length > MAX_ASSET_BYTES) {
+      throw new IoError('project_asset', `La imagen «${clean.assets[id].name}» ocupa más de 80 MiB.`);
+    }
+    total += bytes.length;
     entries.push({ name: `assets/${id}.png`, data: bytes });
   }
-  // Mismo tope que al abrir: no se guarda un proyecto que luego no se pueda leer.
+  if (total > MAX_TOTAL_BYTES) {
+    throw new IoError('project_asset', 'El proyecto ocupa más de 256 MiB. Elimina alguna imagen o usa una más pequeña.');
+  }
   checkAssets(assets);
   return encodeZip(entries);
 }
@@ -255,7 +280,7 @@ export async function unpackProject(buffer) {
   const files = await readZip(buffer, {
     maxEntries: MAX_ASSETS + 8,
     maxEntryBytes: MAX_ASSET_BYTES,
-    maxTotalBytes: 256 * 1024 * 1024, // r-parsers-2 N2: proyecto razonable, muy por debajo de la RAM
+    maxTotalBytes: MAX_TOTAL_BYTES,
     entryLimit: (name) => {
       if (name === 'project.json') return MAX_PROJECT_JSON;
       if (/^assets\/[a-z0-9_-]{1,32}\.png$/.test(name)) return MAX_ASSET_BYTES;

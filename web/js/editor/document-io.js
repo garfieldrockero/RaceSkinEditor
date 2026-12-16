@@ -9,7 +9,9 @@ const DEFAULT_NAME = 'Livery sin título';
 function usedAssets(doc) {
   const ids = new Set();
   for (const layer of [...doc.layers, ...doc.spec.layers]) {
-    if (typeof layer.props?.asset === 'string') ids.add(layer.props.asset);
+    if ((layer.type === 'image' || layer.type === 'raster') && typeof layer.props?.asset === 'string') {
+      ids.add(layer.props.asset);
+    }
   }
   return [...ids];
 }
@@ -82,6 +84,29 @@ export function createDocCodec() {
   }
 
   return { serialize, deserialize };
+}
+
+/**
+ * El trabajo autoguardado bajo `key` ({doc, savedAt}), o null si no hay. Lanza IoError('autosave_corrupt')
+ * si hay algo que no se puede usar; antes queda apartado, para que el siguiente guardado no lo pierda.
+ */
+export async function recoverDocument(autosaveStore, codec, key, size) {
+  const record = await autosaveStore.load(key);
+  if (!record) return null;
+  let problem = 'Es de otro coche o de otro tamaño de plantilla.';
+  if (record.project.car === key && record.project.size === size) {
+    try {
+      return { doc: await codec.deserialize(record.project, record.assets), savedAt: record.savedAt };
+    } catch (e) {
+      problem = e.message;
+    }
+  }
+  try {
+    await autosaveStore.quarantine(key);
+  } catch (_e) {
+    // el almacén no sobrescribe esa clave hasta que consiga copiarla
+  }
+  throw new IoError('autosave_corrupt', `${problem} Se conserva aparte en este navegador.`);
 }
 
 // JSON con las claves ordenadas: el orden depende de por dónde haya pasado la capa.

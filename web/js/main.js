@@ -1,7 +1,7 @@
 // Arranque: une la interfaz (ui/) con el documento (editor/), el visor (viewer/) y la E/S (io/).
 
-import { createStore, createEmptyDoc, nextLayerId } from './editor/store.js';
-import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile } from './editor/layers.js';
+import { createStore, createEmptyDoc, nextLayerId, canAddLayer, LAYER_LIMIT_MESSAGE } from './editor/store.js';
+import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile, swatchOf } from './editor/layers.js';
 import { createCompositor } from './editor/compositor.js';
 import { createRenderLoop } from './editor/scheduler.js';
 import { createTextMeasurer } from './editor/hittest.js';
@@ -11,7 +11,7 @@ import { encodeZip } from './io/zip.js';
 import { exportNames, readFile, saveBytes } from './io/files.js';
 import { packProject, unpackProject } from './io/project.js';
 import { openAutosave } from './io/autosave.js';
-import { createDocCodec, sameLayers, projectFileName } from './editor/document-io.js';
+import { createDocCodec, recoverDocument, sameLayers, projectFileName } from './editor/document-io.js';
 import { createAutosaver } from './editor/autosaver.js';
 import { loadTemplate } from './ui/templates.js';
 import { readImage } from './ui/image-import.js';
@@ -195,6 +195,8 @@ function placeImage(image, fileName, mode = 'layer') {
   }
   const bottom = layersOf(store.getState())[0];
   if (mode === 'base' && bottom?.locked) throw new Error(`«${bottom.name}» está bloqueada. Desbloquéala para sustituirla.`);
+  // Antes de añadir el recurso: sin sitio para la capa quedaría huérfano. Sustituir la base no suma capas.
+  if (!(mode === 'base' && bottom) && !canAddLayer(doc)) throw new Error(LAYER_LIMIT_MESSAGE);
   do {
     assetCount += 1;
   } while (doc.assets.has(`a${assetCount}`));
@@ -351,11 +353,6 @@ function toggleSymmetry() {
 }
 
 // ---------- Pintado de la interfaz ----------
-
-function swatchOf(layer) {
-  const p = layer.props;
-  return p.color ?? p.colors?.[0] ?? p.stops?.[0]?.color ?? '';
-}
 
 const propsPanel = createPropsPanel(propsBody, {
   getLayer: selectedLayer,
@@ -571,11 +568,9 @@ async function startAutosave() {
 async function recover(entry) {
   if (!autosaveStore) return null;
   try {
-    const record = await autosaveStore.load(entry.key);
-    if (!record || record.project.car !== entry.key || record.project.size !== entry.paintSize) return null;
-    return { doc: await codec.deserialize(record.project, record.assets), savedAt: record.savedAt };
+    return await recoverDocument(autosaveStore, codec, entry.key, entry.paintSize);
   } catch (e) {
-    fail(`No se pudo recuperar el trabajo autoguardado: ${e.message}`);
+    fail(`No se pudo recuperar el trabajo autoguardado de ${entry.name}: ${e.message}`);
     return null;
   }
 }
@@ -754,7 +749,9 @@ async function openCar(entry, incoming = null) {
     if (nextTemplate.patterns.length) needed.push(patternFile(nextTemplate.patterns[0]));
     // Si falta alguna, onError ya lo dice y el coche se abre igual.
     await Promise.allSettled(needed.map((file) => nextTemplate.ensure(file)));
-    const recovered = incoming ? null : await recover(entry);
+    // También con un proyecto entrante: un autoguardado ilegible se aparta antes de escribir encima.
+    const autosaved = await recover(entry);
+    const recovered = incoming ? null : autosaved;
     if (token !== loadToken) return false;
 
     car = entry;

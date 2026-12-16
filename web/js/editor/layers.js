@@ -9,7 +9,7 @@
 //   - stripes: con angle 0 las franjas son verticales y la primera empieza en x = offset; el giro es sobre
 //     el centro de la plantilla.
 
-import { registerLayerType } from '../io/project.js';
+import { pickProps, registerLayerType } from '../io/project.js';
 import { IoError } from '../io/errors.js';
 
 /** Fuentes del sistema admitidas en capas de texto. `id` es lo que se guarda en props.font. */
@@ -89,6 +89,7 @@ function assetRef(props, ctx) {
 const VALIDATORS = new Map([
   ['fill', (p) => {
     color(p.color);
+    return pickProps(p, ['color']);
   }],
   ['rect', (p) => {
     num(p, 'x');
@@ -98,6 +99,7 @@ const VALIDATORS = new Map([
     num(p, 'rotation');
     num(p, 'radius', 0);
     color(p.color);
+    return pickProps(p, ['x', 'y', 'w', 'h', 'rotation', 'color', 'radius']);
   }],
   ['ellipse', (p) => {
     num(p, 'cx');
@@ -106,6 +108,7 @@ const VALIDATORS = new Map([
     num(p, 'ry', 0);
     num(p, 'rotation');
     color(p.color);
+    return pickProps(p, ['cx', 'cy', 'rx', 'ry', 'rotation', 'color']);
   }],
   ['stripes', (p) => {
     num(p, 'angle');
@@ -114,6 +117,7 @@ const VALIDATORS = new Map([
     num(p, 'gap', 0);
     num(p, 'offset');
     colorList(p.colors, 1, 4);
+    return { ...pickProps(p, ['angle', 'width', 'gap', 'offset']), colors: [...p.colors] };
   }],
   ['gradient', (p) => {
     num(p, 'x0');
@@ -128,6 +132,10 @@ const VALIDATORS = new Map([
       num(stop, 'offset', 0, 1);
       color(stop.color);
     }
+    return {
+      ...pickProps(p, ['x0', 'y0', 'x1', 'y1']),
+      stops: p.stops.map((stop) => ({ offset: stop.offset, color: stop.color })),
+    };
   }],
   ['text', (p) => {
     if (typeof p.text !== 'string' || p.text.length > 200) fail('el texto admite hasta 200 caracteres.');
@@ -141,6 +149,7 @@ const VALIDATORS = new Map([
     if (p.align !== 'left' && p.align !== 'center' && p.align !== 'right') {
       fail('la alineación debe ser left, center o right.');
     }
+    return pickProps(p, ['text', 'font', 'size', 'weight', 'x', 'y', 'rotation', 'color', 'align']);
   }],
   ['image', (p, ctx) => {
     assetRef(p, ctx);
@@ -149,21 +158,27 @@ const VALIDATORS = new Map([
     optionalNum(p, 'w', 0);
     optionalNum(p, 'h', 0);
     optionalNum(p, 'rotation');
+    return pickProps(p, ['asset', 'x', 'y', 'w', 'h', 'rotation']);
   }],
   ['pattern', (p) => {
     if (!Number.isInteger(p.index) || p.index < 0 || p.index > 999) fail('número de patrón no válido.');
     colorList(p.colors, 3, 3);
+    return { index: p.index, colors: [...p.colors] };
   }],
   ['raster', (p, ctx) => {
     assetRef(p, ctx);
+    return pickProps(p, ['asset']);
   }],
 ]);
 
-for (const [type, validator] of VALIDATORS) {
-  // El envoltorio evita que el valor devuelto sustituya a las props saneadas.
-  registerLayerType(type, (props, ctx) => {
-    validator(props, ctx);
-  });
+// Cada validador devuelve las props sin claves ajenas a su tipo: es lo que usa validateProject.
+for (const [type, validator] of VALIDATORS) registerLayerType(type, validator);
+
+/** Color de la miniatura de una capa: solo #rrggbb o #rrggbbaa, porque acaba en una propiedad CSS. */
+export function swatchOf(layer) {
+  const p = layer.props;
+  const value = p.color ?? p.colors?.[0] ?? p.stops?.[0]?.color;
+  return typeof value === 'string' && COLOR_RE.test(value) ? value : '';
 }
 
 /**

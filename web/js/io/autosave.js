@@ -1,6 +1,8 @@
 // Autoguardado en IndexedDB. Único módulo de io/ con almacenamiento.
 // Base de datos `dbName` con un almacén de objetos `projects` y keyPath 'key'.
 // Cada registro: { key, car, savedAt, bytes, project, assets: [[id, Uint8Array], ...] }.
+// Un registro que no se puede leer no se borra: se copia a `<key>:corrupto:<savedAt>`, una clave que la
+// API pública no admite (no sale en list() ni se puede sobrescribir).
 
 import { IoError } from './errors.js';
 import { validateProject, checkPngHeader } from './project.js';
@@ -123,10 +125,28 @@ function getRecord(db, key) {
   });
 }
 
-function deleteRecord(db, key) {
+/** Copia el registro de `key`, tal cual, a su clave de apartados. */
+function copyAside(db, key) {
   return withStore(db, 'readwrite', (store) => {
-    store.delete(key);
+    const request = store.get(key);
+    request.onsuccess = () => {
+      const record = request.result;
+      if (record === undefined) return;
+      const stamp = Number.isFinite(record.savedAt) ? record.savedAt : 0;
+      store.put({ ...record, key: `${key}:corrupto:${stamp}` });
+    };
   });
+}
+
+/**
+ * Aparta el registro de `key`. Mientras no se consiga, la clave queda en `unpreserved` y saveRecord se
+ * niega a sobrescribirla.
+ */
+async function quarantineRecord(db, key, unpreserved) {
+  validateKey(key);
+  unpreserved.add(key);
+  await copyAside(db, key);
+  unpreserved.delete(key);
 }
 
 /** Valida los recursos de un proyecto antes de guardar. */
@@ -223,8 +243,9 @@ function metadataOf(record) {
   return { key: record.key, car: record.car, savedAt: record.savedAt, bytes: record.bytes };
 }
 
-async function saveRecord(db, key, input, maxBytes) {
+async function saveRecord(db, key, input, maxBytes, unpreserved) {
   validateKey(key);
+  if (unpreserved.has(key)) await quarantineRecord(db, key, unpreserved);
   const source = input ?? {};
   const project = validateProject(source.project);
   const { entries, assetBytes } = prepareAssets(project, source.assets);
@@ -246,22 +267,27 @@ async function saveRecord(db, key, input, maxBytes) {
   return { key, car: record.car, savedAt: record.savedAt, bytes: record.bytes };
 }
 
-async function loadRecord(db, key, maxBytes) {
+async function loadRecord(db, key, maxBytes, unpreserved) {
   validateKey(key);
-  const record = await getRecord(db, key);
-  if (record === undefined) return null;
-  let loaded;
+  let record;
   try {
-    loaded = validateRecord(record, key, maxBytes);
-  } catch (_error) {
-    try {
-      await deleteRecord(db, key);
-    } catch (_deleteError) {
-      // aunque no se pueda borrar, no se entrega el registro corrupto
-    }
-    return null;
+    record = await getRecord(db, key);
+  } catch (error) {
+    unpreserved.add(key); // puede que haya algo: se copiará antes de escribir encima
+    throw error;
   }
-  return loaded;
+  if (record === undefined) return null;
+  try {
+    return validateRecord(record, key, maxBytes);
+  } catch (error) {
+    let outcome = 'Se conserva una copia aparte.';
+    try {
+      await quarantineRecord(db, key, unpreserved);
+    } catch (_copyError) {
+      outcome = 'No se ha podido copiar aparte y no se sobrescribirá.';
+    }
+    throw new IoError('autosave_corrupt', `${error.message} ${outcome}`);
+  }
 }
 
 async function listRecords(db) {
@@ -296,9 +322,11 @@ export async function openAutosave({ dbName = 'skinsiracing', maxBytes = DEFAULT
   }
   const limit = validateLimit(maxBytes);
   const db = await openDatabase(dbName);
+  const unpreserved = new Set(); // claves cuyo registro hay que copiar antes de sobrescribirlo
   return {
-    save: (key, input) => saveRecord(db, key, input, limit),
-    load: (key) => loadRecord(db, key, limit),
+    save: (key, input) => saveRecord(db, key, input, limit, unpreserved),
+    load: (key) => loadRecord(db, key, limit, unpreserved),
+    quarantine: (key) => quarantineRecord(db, key, unpreserved),
     list: () => listRecords(db),
     remove: (key) => removeRecord(db, key),
   };

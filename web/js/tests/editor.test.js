@@ -1,8 +1,8 @@
 // Pruebas de web/js/editor/: store, tipos de capa, compositor y planificador.
 
 import { test, assert, assertEqual, assertDeepEqual, assertThrows } from './runner.js';
-import { createStore, createEmptyDoc, nextLayerId, MAX_HISTORY } from '../editor/store.js';
-import { validateLayerProps, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES } from '../editor/layers.js';
+import { createStore, createEmptyDoc, nextLayerId, canAddLayer, MAX_HISTORY } from '../editor/store.js';
+import { validateLayerProps, swatchOf, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES } from '../editor/layers.js';
 import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
 import { layerBox, containsPoint, hitTest, createTextMeasurer } from '../editor/hittest.js';
@@ -290,6 +290,42 @@ test('layers: cada tipo acepta sus props y rechaza las malas', () => {
       assertThrows(() => validateLayerProps(type, { ...props, ...patch }, assets), 'project_invalid');
     }
   }
+});
+
+test('layers: validateProject quita las claves ajenas al tipo, también en las paradas', () => {
+  const layers = Object.entries(VALID_PROPS).map(([type, props], i) => ({
+    id: `t${i}`, type, name: type, visible: true, locked: false, opacity: 1, blend: 'source-over',
+    props: { ...structuredClone(props), sobra: { toString: 1 } },
+  }));
+  const gradient = layers.find((layer) => layer.type === 'gradient');
+  gradient.props.stops[0].sobra = 'url(/x)';
+  const clean = validateProject({
+    format: 'skinsiracing-project', version: 1, car: 'mx52016', size: 2048,
+    layers, spec: { layers: [] }, assets: { a1: { mime: 'image/png', name: 'x.png' } },
+  });
+  for (const layer of clean.layers) assertDeepEqual(layer.props, VALID_PROPS[layer.type], layer.type);
+});
+
+test('layers: la miniatura solo admite colores hexadecimales', () => {
+  assertEqual(swatchOf({ props: { color: '#abcdef' } }), '#abcdef');
+  assertEqual(swatchOf({ props: { colors: ['#abcdef80'] } }), '#abcdef80');
+  assertEqual(swatchOf({ props: { stops: [{ color: '#000000' }] } }), '#000000');
+  for (const color of ['url(/x)', 'red', '#fff', { toString: 1 }, 5]) assertEqual(swatchOf({ props: { color } }), '');
+  assertEqual(swatchOf({ props: {} }), '');
+});
+
+test('proyecto: un asset sobrante en una capa sin imagen no impide guardar', async () => {
+  const doc = createEmptyDoc('mx52016', 2048);
+  doc.layers.push({ id: 'l1', type: 'fill', props: { color: '#000000', asset: 'nada' } });
+  const { assets } = await createDocCodec().serialize(doc);
+  assertEqual(assets.size, 0);
+});
+
+test('capas: con el máximo, un trazo nuevo no deja un recurso huérfano', () => {
+  const store = storeWith(Array.from({ length: 500 }, () => fill('#000000')));
+  assert(!canAddLayer(store.getState().doc));
+  assertThrows(() => commitStroke(store, { image: solid(4, 4, '#ff0000'), target: 'paint' }));
+  assertEqual(store.getState().doc.assets.size, 0);
 });
 
 test('layers: los tipos quedan registrados en validateProject', () => {

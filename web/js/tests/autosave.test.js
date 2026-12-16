@@ -2,6 +2,7 @@
 
 import { test, assert, assertEqual, assertDeepEqual, assertRejects } from './runner.js';
 import { openAutosave } from '../io/autosave.js';
+import { createDocCodec, recoverDocument } from '../editor/document-io.js';
 
 // ---------------------------------------------------------------- utilidades
 
@@ -142,7 +143,7 @@ test('autosave: pasarse de maxBytes da autosave_too_big', async () => {
   assert((await roomy.load('mx52016')) !== null, 'con margen suficiente debe guardar');
 });
 
-test('autosave: un registro corrupto da null al cargar y se borra', async () => {
+test('autosave: un registro corrupto avisa al cargar y se conserva aparte', async () => {
   const dbName = uniqueDbName();
   const store = await openAutosave({ dbName });
   const db = await rawOpen(dbName);
@@ -161,9 +162,44 @@ test('autosave: un registro corrupto da null al cargar y se borra', async () => 
     project: makeProject(),
     assets: [['a1', Uint8Array.from([1, 2, 3])]],
   });
-  assertEqual(await store.load('roto1'), null);
-  assertEqual(await store.load('roto2'), null);
-  assertEqual(await rawGet(db, 'roto1'), undefined);
-  assertEqual(await rawGet(db, 'roto2'), undefined);
-  assertEqual((await store.list()).length, 0);
+  await assertRejects(() => store.load('roto1'), 'autosave_corrupt');
+  await assertRejects(() => store.load('roto2'), 'autosave_corrupt');
+  for (const key of ['roto1', 'roto2']) {
+    assert((await rawGet(db, key)) !== undefined, 'el original no se borra');
+    assert((await rawGet(db, `${key}:corrupto:${base.savedAt}`)) !== undefined, 'debe haber una copia aparte');
+  }
+  assertEqual((await store.list()).some((item) => item.key.includes(':')), false, 'los apartados no se listan');
+  // Guardar encima no toca la copia.
+  await store.save('roto1', { project: makeProject(), assets: new Map([['a1', pngBytes(8, 8)]]) });
+  assert((await store.load('roto1')) !== null);
+  assertEqual((await rawGet(db, `roto1:corrupto:${base.savedAt}`)).project.size, 10);
+});
+
+test('autosave: un tope menor no hace perder el registro', async () => {
+  const dbName = uniqueDbName();
+  const roomy = await openAutosave({ dbName });
+  await roomy.save('mx52016', { project: makeProject(), assets: new Map([['a1', pngBytes(8, 8)]]) });
+  const small = await openAutosave({ dbName, maxBytes: 100 });
+  await assertRejects(() => small.load('mx52016'), 'autosave_corrupt');
+  assert((await roomy.load('mx52016')) !== null, 'el registro sigue en su sitio');
+});
+
+test('autosave: un proyecto de otro tamaño se aparta antes de guardar encima', async () => {
+  const dbName = uniqueDbName();
+  const store = await openAutosave({ dbName });
+  const assets = new Map([['a1', pngBytes(8, 8)]]);
+  const { savedAt } = await store.save('mx52016', { project: makeProject(), assets });
+  await assertRejects(() => recoverDocument(store, {}, 'mx52016', 1024), 'autosave_corrupt');
+  const db = await rawOpen(dbName);
+  assert((await rawGet(db, `mx52016:corrupto:${savedAt}`)) !== undefined);
+});
+
+test('autosave: una imagen que no se puede decodificar se aparta', async () => {
+  const dbName = uniqueDbName();
+  const store = await openAutosave({ dbName });
+  const assets = new Map([['a1', pngBytes(8, 8)]]); // solo cabecera: no se puede decodificar
+  const { savedAt } = await store.save('mx52016', { project: makeProject(), assets });
+  await assertRejects(() => recoverDocument(store, createDocCodec(), 'mx52016', 2048), 'autosave_corrupt');
+  const db = await rawOpen(dbName);
+  assert((await rawGet(db, `mx52016:corrupto:${savedAt}`)) !== undefined);
 });
