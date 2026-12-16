@@ -91,13 +91,94 @@ export async function readFile(file, maxBytes) {
 }
 
 /**
+ * Nombres que espera iRacing. Con `ownNumber` (la skin ya lleva el dorsal pintado) la pintura es
+ * car_num_<id>.tga; el spec no cambia.
  * @param {string|number} customerId solo dígitos
+ * @param {{ownNumber?: boolean}} [options]
  * @returns {{paint: string, spec: string}}
  */
-export function exportNames(customerId) {
+export function exportNames(customerId, { ownNumber = false } = {}) {
   const id = typeof customerId === 'number' ? String(customerId) : customerId;
   if (typeof id !== 'string' || !/^[0-9]{1,12}$/.test(id)) {
     throw new IoError('file_name', 'El identificador de cliente debe tener solo dígitos (hasta 12).');
   }
-  return { paint: `car_${id}.tga`, spec: `car_spec_${id}.tga` };
+  return { paint: `${ownNumber ? 'car_num' : 'car'}_${id}.tga`, spec: `car_spec_${id}.tga` };
+}
+
+async function fileExists(directory, name) {
+  try {
+    await directory.getFileHandle(name);
+    return true;
+  } catch (e) {
+    if (e && e.name === 'NotFoundError') return false;
+    throw e;
+  }
+}
+
+async function writeInto(directory, { name, bytes, mime }) {
+  const handle = await directory.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  try {
+    await writable.write(new Blob([bytes], { type: mime }));
+    await writable.close();
+  } catch (e) {
+    try {
+      await writable.abort();
+    } catch (_ignored) {
+      // nada que hacer
+    }
+    throw e;
+  }
+}
+
+async function buildFiles(build) {
+  const files = await build();
+  if (!Array.isArray(files) || !files.every((f) => f?.bytes instanceof Uint8Array)) {
+    throw new IoError('file_input', 'Los datos para guardar deben ser un Uint8Array.');
+  }
+  return files.map((f) => ({
+    name: safeFileName(f.name), bytes: f.bytes, mime: f.mime ?? 'application/octet-stream',
+  }));
+}
+
+/**
+ * Guarda varios ficheros juntos: en una carpeta elegida si el navegador lo permite; si no, uno a uno.
+ * El selector se abre antes de `build` porque necesita la activación del clic.
+ *
+ * @param {() => Promise<Array<{name: string, bytes: Uint8Array, mime: string}>>} build
+ * @param {{pickDirectory?: Function, confirmOverwrite?: (names: string[]) => Promise<boolean>}} [options]
+ *   Sin `confirmOverwrite`, no se sobrescribe nada.
+ * @returns {Promise<{saved: boolean, how: 'directory'|'download'}>} saved false: se canceló.
+ */
+export async function saveFiles(build, { pickDirectory = window.showDirectoryPicker, confirmOverwrite } = {}) {
+  let directory = null;
+  if (typeof pickDirectory === 'function') {
+    try {
+      directory = await pickDirectory({ mode: 'readwrite' });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return { saved: false, how: 'directory' };
+      // Cualquier otro fallo del selector: se cae a la descarga, como en saveBytes.
+    }
+  }
+
+  const files = await buildFiles(build);
+  if (!directory) {
+    for (const file of files) {
+      if (!await saveBytes(file.name, file.bytes, file.mime)) return { saved: false, how: 'download' };
+    }
+    return { saved: true, how: 'download' };
+  }
+
+  try {
+    const existing = [];
+    for (const { name } of files) {
+      if (await fileExists(directory, name)) existing.push(name);
+    }
+    if (existing.length > 0 && !(await confirmOverwrite?.(existing))) return { saved: false, how: 'directory' };
+    for (const file of files) await writeInto(directory, file);
+  } catch (e) {
+    if (e instanceof IoError) throw e;
+    throw new IoError('file_save', 'No se pudieron guardar los ficheros en la carpeta elegida.');
+  }
+  return { saved: true, how: 'directory' };
 }

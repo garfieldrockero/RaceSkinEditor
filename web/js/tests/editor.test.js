@@ -1093,7 +1093,7 @@ test('proyecto: sameLayers distingue cambios y projectFileName no queda vacío',
   assert(sameLayers(a, storeWith([fill('#000000')]).getState().doc));
   assert(!sameLayers(a, b));
   assertEqual(projectFileName('  Mi coche '), 'Mi coche.skinproj');
-  assertEqual(projectFileName('   '), 'Livery sin título.skinproj');
+  assertEqual(projectFileName('   '), 'Diseño sin título.skinproj');
 });
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

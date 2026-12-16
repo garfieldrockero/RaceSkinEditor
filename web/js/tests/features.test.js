@@ -1,0 +1,344 @@
+// Pruebas de image-check, saveFiles, coverage, finishes, guide-slots y align.
+
+import { test, assert, assertEqual, assertDeepEqual, assertThrows, assertRejects } from './runner.js';
+import { checkImageBytes } from '../io/image-check.js';
+import { exportNames, saveFiles } from '../io/files.js';
+import { rasterizeCoverage, boxCoverage, layerVisibility3d } from '../editor/coverage.js';
+import {
+  CLEARCOAT, FINISHES, channelsToColor, colorToChannels, finishIdFor, finishLayerFor, tintImage,
+} from '../editor/finishes.js';
+import { findSlots, slotRotation } from '../editor/guide-slots.js';
+import { centerPatch } from '../editor/align.js';
+import { validateLayerProps } from '../editor/layers.js';
+import { layerBox } from '../editor/hittest.js';
+
+// ---------------------------------------------------------------- image-check
+
+async function encoded(mime) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  const image = ctx.createImageData(64, 64);
+  // Ruido determinista, para que el fichero no quede diminuto al comprimirlo.
+  let seed = 1;
+  for (let i = 0; i < image.data.length; i++) {
+    seed = (seed * 48271) % 2147483647;
+    image.data[i] = i % 4 === 3 ? 255 : seed & 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime));
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+test('image-check: PNG y JPEG buenos', async () => {
+  assertEqual(checkImageBytes(await encoded('image/png')), 'image/png');
+  assertEqual(checkImageBytes(await encoded('image/jpeg')), 'image/jpeg');
+});
+
+test('image-check: PNG truncado, sin IEND o con CRC roto', async () => {
+  const png = await encoded('image/png');
+  assert(png.length > 600, 'el PNG de prueba es demasiado pequeño');
+  assertThrows(() => checkImageBytes(png.slice(0, 500)), 'image_damaged');
+  assertThrows(() => checkImageBytes(png.slice(0, -12)), 'image_damaged');
+  assertThrows(() => checkImageBytes(png.slice(0, 8)), 'image_damaged');
+  const broken = png.slice();
+  broken[broken.length - 20] ^= 1; // dentro del último IDAT
+  assertThrows(() => checkImageBytes(broken), 'image_damaged');
+  const huge = png.slice();
+  huge.set([0xff, 0xff, 0xff, 0xff], 8); // longitud absurda
+  assertThrows(() => checkImageBytes(huge), 'image_damaged');
+});
+
+test('image-check: JPEG truncado y otros formatos', async () => {
+  const jpeg = await encoded('image/jpeg');
+  assertThrows(() => checkImageBytes(jpeg.slice(0, Math.floor(jpeg.length / 2))), 'image_damaged');
+  assertThrows(() => checkImageBytes(jpeg.slice(0, -2)), 'image_damaged');
+  // Una miniatura en APP1, con su SOS y su EOI, no vale como final de la imagen principal.
+  const app1 = [0xff, 0xe1, 0x00, 0x08, 0xff, 0xda, 0xff, 0xd9, 0x00, 0x00];
+  const thumb = new Uint8Array([0xff, 0xd8, ...app1, 0xff, 0xda, 0x00, 0x02, 0x11, 0x22]);
+  assertThrows(() => checkImageBytes(thumb), 'image_damaged');
+  assertThrows(() => checkImageBytes(new TextEncoder().encode('GIF89a......')), 'image_type');
+  assertThrows(() => checkImageBytes(new Uint8Array(0)), 'image_type');
+});
+
+// ---------------------------------------------------------------- ficheros
+
+test('files: con dorsal propio la pintura es car_num_', () => {
+  assertDeepEqual(exportNames('123', { ownNumber: true }), { paint: 'car_num_123.tga', spec: 'car_spec_123.tga' });
+  assertDeepEqual(exportNames('123', { ownNumber: false }), { paint: 'car_123.tga', spec: 'car_spec_123.tga' });
+});
+
+function fakeDirectory(existing = []) {
+  const files = new Map(existing.map((name) => [name, null]));
+  return {
+    files,
+    async getFileHandle(name, { create = false } = {}) {
+      if (!files.has(name)) {
+        if (!create) throw new DOMException('no existe', 'NotFoundError');
+        files.set(name, null);
+      }
+      return {
+        async createWritable() {
+          let pending = null;
+          return {
+            async write(blob) { pending = new Uint8Array(await blob.arrayBuffer()); },
+            async close() { files.set(name, pending); },
+            async abort() {},
+          };
+        },
+      };
+    },
+  };
+}
+
+const twoFiles = async () => [
+  { name: 'car_1.tga', bytes: new Uint8Array([1, 2]), mime: 'image/x-tga' },
+  { name: 'car_spec_1.tga', bytes: new Uint8Array([3]), mime: 'image/x-tga' },
+];
+
+test('files: saveFiles escribe en la carpeta elegida, con el selector antes de generar', async () => {
+  const directory = fakeDirectory();
+  const order = [];
+  const result = await saveFiles(async () => {
+    order.push('build');
+    return twoFiles();
+  }, {
+    pickDirectory: async () => {
+      order.push('pick');
+      return directory;
+    },
+    confirmOverwrite: async () => {
+      throw new Error('no había nada que sobrescribir');
+    },
+  });
+  assertDeepEqual(result, { saved: true, how: 'directory' });
+  assertDeepEqual(order, ['pick', 'build']);
+  assertDeepEqual(directory.files.get('car_1.tga'), new Uint8Array([1, 2]));
+  assertDeepEqual(directory.files.get('car_spec_1.tga'), new Uint8Array([3]));
+});
+
+test('files: saveFiles pide confirmación antes de sobrescribir y respeta el no', async () => {
+  const directory = fakeDirectory(['car_1.tga']);
+  const asked = [];
+  const options = (answer) => ({
+    pickDirectory: async () => directory,
+    confirmOverwrite: async (names) => {
+      asked.push(names);
+      return answer;
+    },
+  });
+  assertDeepEqual(await saveFiles(twoFiles, options(false)), { saved: false, how: 'directory' });
+  assertEqual(directory.files.get('car_1.tga'), null);
+  assert(!directory.files.has('car_spec_1.tga'), 'no debía escribir ninguno');
+  assertDeepEqual(await saveFiles(twoFiles, options(true)), { saved: true, how: 'directory' });
+  assertDeepEqual(directory.files.get('car_1.tga'), new Uint8Array([1, 2]));
+  assertDeepEqual(asked, [['car_1.tga'], ['car_1.tga']]);
+});
+
+test('files: saveFiles cancelado no genera ni escribe', async () => {
+  let built = false;
+  const result = await saveFiles(async () => {
+    built = true;
+    return twoFiles();
+  }, {
+    pickDirectory: async () => {
+      throw new DOMException('cancelado', 'AbortError');
+    },
+  });
+  assertDeepEqual(result, { saved: false, how: 'directory' });
+  assertEqual(built, false);
+});
+
+test('files: saveFiles sin selector de carpeta descarga cada fichero', async () => {
+  const names = [];
+  const originalClick = HTMLAnchorElement.prototype.click;
+  const originalPicker = window.showSaveFilePicker;
+  HTMLAnchorElement.prototype.click = function click() {
+    names.push(this.download);
+  };
+  window.showSaveFilePicker = undefined;
+  try {
+    assertDeepEqual(await saveFiles(twoFiles, { pickDirectory: null }), { saved: true, how: 'download' });
+  } finally {
+    HTMLAnchorElement.prototype.click = originalClick;
+    window.showSaveFilePicker = originalPicker;
+  }
+  assertDeepEqual(names, ['car_1.tga', 'car_spec_1.tga']);
+});
+
+test('files: saveFiles convierte un fallo de escritura en IoError', async () => {
+  const directory = {
+    async getFileHandle() {
+      throw new DOMException('denegado', 'NotAllowedError');
+    },
+  };
+  await assertRejects(() => saveFiles(twoFiles, { pickDirectory: async () => directory }), 'file_save');
+});
+
+// ---------------------------------------------------------------- cobertura
+
+const SIZE = 2048;
+const quad = (u0, v0, u1, v1) => [u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1];
+const cell = (mask, u, v) => mask.data[Math.floor(v * mask.res) * mask.res + Math.floor(u * mask.res)];
+const measureText = () => ({ left: 50, right: 50, ascent: 20, descent: 20 });
+const layerOf = (type, props, mirror = false) => ({ id: 'l1', type, name: 'capa', visible: true, mirror, props });
+const rectAt = (x, y, w, h, mirror = false) => layerOf('rect', { x, y, w, h, rotation: 0, radius: 0, color: '#ff0000' }, mirror);
+const context = (mirrorC = null) => ({ size: SIZE, mirrorC, measureText, assets: new Map() });
+
+test('coverage: triángulos de sentido contrario solapados no dejan agujero', () => {
+  const triangle = [0.1, 0.1, 0.9, 0.1, 0.1, 0.9];
+  const reversed = [0.1, 0.1, 0.1, 0.9, 0.9, 0.1];
+  const mask = rasterizeCoverage(new Float32Array([...triangle, ...reversed]), 64);
+  assertEqual(mask.res, 64);
+  assertEqual(mask.data.length, 64 * 64);
+  assertEqual(cell(mask, 0.3, 0.3), 1);
+  assertEqual(cell(mask, 0.8, 0.8), 0);
+});
+
+test('coverage: sin triángulos todo queda oculto y se rechazan datos cortados', () => {
+  assert(rasterizeCoverage(new Float32Array(0), 16).data.every((v) => v === 0));
+  assertThrows(() => rasterizeCoverage(new Float32Array(5), 16));
+});
+
+test('coverage: boxCoverage a medias y fuera de la plantilla', () => {
+  const mask = rasterizeCoverage(new Float32Array(quad(0, 0, 0.5, 1)), 512);
+  const box = (cx, w = 512) => ({ cx, cy: 1024, w, h: 512, rotation: 0 });
+  assertEqual(boxCoverage(mask, SIZE, box(512), 'rect'), 1);
+  assertEqual(boxCoverage(mask, SIZE, box(1024), 'rect'), 0.5);
+  assertEqual(boxCoverage(mask, SIZE, box(1024), 'ellipse'), 0.5);
+  assertEqual(boxCoverage(mask, SIZE, box(-1000), 'rect'), 0);
+  assertEqual(boxCoverage(mask, SIZE, box(512, 0), 'ellipse'), 0);
+});
+
+test('coverage: layerVisibility3d dentro, fuera y a medias', () => {
+  const mask = rasterizeCoverage(new Float32Array(quad(0, 0, 0.5, 1)), 512);
+  assertEqual(layerVisibility3d(rectAt(100, 100, 400, 400), mask, context()), 'visible');
+  assertEqual(layerVisibility3d(rectAt(1500, 100, 400, 400), mask, context()), 'hidden');
+  assertEqual(layerVisibility3d(rectAt(800, 100, 800, 400), mask, context()), 'partial');
+  const text = layerOf('text', { x: 1600, y: 500, rotation: 0 });
+  assertEqual(layerVisibility3d(text, mask, context()), 'hidden');
+  assertEqual(layerVisibility3d(layerOf('fill', { color: '#000000' }), mask, context()), null);
+  assertEqual(layerVisibility3d(rectAt(100, 100, 400, 400), null, context()), null);
+});
+
+test('coverage: layerVisibility3d con simetría', () => {
+  const mask = rasterizeCoverage(new Float32Array(quad(0, 0, 0.5, 0.5)), 512);
+  const see = (layer) => layerVisibility3d(layer, mask, context(1024));
+  assertEqual(see(rectAt(100, 100, 400, 400)), 'visible');
+  assertEqual(see(rectAt(100, 100, 400, 400, true)), 'partial'); // la copia cae fuera
+  assertEqual(see(rectAt(100, 1500, 400, 400, true)), 'partial'); // solo se ve la copia
+  assertEqual(see(rectAt(1500, 100, 400, 400, true)), 'hidden');
+  const both = rasterizeCoverage(new Float32Array(quad(0, 0, 0.5, 1)), 512);
+  assertEqual(layerVisibility3d(rectAt(100, 100, 400, 400, true), both, context(1024)), 'visible');
+});
+
+// ---------------------------------------------------------------- acabados
+
+test('finishes: valores y conversión de canales', () => {
+  assertEqual(CLEARCOAT, 0);
+  assertDeepEqual(FINISHES.map((f) => [f.id, f.label, f.color]), [
+    ['gloss', 'Brillo', '#001000'],
+    ['satin', 'Satinado', '#006000'],
+    ['matte', 'Mate', '#00c800'],
+    ['metallic', 'Metalizado', '#c83c00'],
+    ['chrome', 'Cromo', '#ff0000'],
+  ]);
+  assertEqual(channelsToColor(1, 300, -5), '#01ff00');
+  assertDeepEqual(colorToChannels('#c83c0a'), [200, 60, 10]);
+  assertThrows(() => colorToChannels('red'));
+  assertEqual(finishIdFor('l3'), 'f-l3');
+});
+
+test('finishes: finishLayerFor por tipo pasa validateLayerProps', () => {
+  const colors = ['#112233', '#445566', '#778899'];
+  const cases = [
+    ['fill', { color: '#112233' }, 'fill'],
+    ['pattern', { index: 2, colors }, 'fill'],
+    ['rect', rectAt(1, 2, 3, 4).props, 'rect'],
+    ['ellipse', { cx: 1, cy: 2, rx: 3, ry: 4, rotation: 0, color: '#112233' }, 'ellipse'],
+    ['text', {
+      text: '7', font: 'Arial', size: 40, weight: 700, x: 1, y: 2, rotation: 180, color: '#112233', align: 'center',
+    }, 'text'],
+    ['stripes', { angle: 0, width: 10, gap: 5, offset: 0, colors }, 'stripes'],
+    ['gradient', {
+      x0: 0, y0: 0, x1: 9, y1: 9, stops: [{ offset: 0, color: '#112233' }, { offset: 1, color: '#445566' }],
+    }, 'gradient'],
+  ];
+  for (const [type, props, expected] of cases) {
+    const paint = { ...layerOf(type, props, true), id: 'l3' };
+    const before = JSON.stringify(paint);
+    const layer = finishLayerFor(paint, '#c83c00');
+    assertEqual(layer.id, 'f-l3', type);
+    assertEqual(layer.type, expected, type);
+    assertEqual(layer.mirror, true, type);
+    validateLayerProps(layer.type, layer.props, new Map());
+    const used = [layer.props.color, ...(layer.props.colors ?? []), ...(layer.props.stops ?? []).map((s) => s.color)]
+      .filter(Boolean);
+    assert(used.length > 0 && used.every((c) => c === '#c83c00'), `colores de ${type}`);
+    assertEqual(JSON.stringify(paint), before, 'la capa de pintura no cambia');
+  }
+  assertEqual(finishLayerFor(layerOf('image', { asset: 'a1' }), '#c83c00'), null);
+  assertEqual(finishLayerFor(layerOf('raster', { asset: 'a1' }), '#c83c00'), null);
+});
+
+test('finishes: tintImage conserva el alfa y pone el color plano', () => {
+  const source = document.createElement('canvas');
+  source.width = 4;
+  source.height = 2;
+  const ctx = source.getContext('2d');
+  ctx.fillStyle = '#123456';
+  ctx.fillRect(0, 0, 2, 2);
+  const out = tintImage(source, '#ff0000');
+  assertEqual(out.width, 4);
+  assertEqual(out.height, 2);
+  const read = (x) => Array.from(out.getContext('2d').getImageData(x, 0, 1, 1).data);
+  assertDeepEqual(read(0), [255, 0, 0, 255]);
+  assertEqual(read(3)[3], 0);
+});
+
+// ---------------------------------------------------------------- huecos y centrado
+
+function imageWith(side, rects) {
+  const data = new Uint8ClampedArray(side * side * 4);
+  for (const [x, y, w, h] of rects) {
+    for (let j = y; j < y + h; j++) {
+      for (let i = x; i < x + w; i++) data[(j * side + i) * 4 + 3] = 255;
+    }
+  }
+  return { width: side, height: side, data };
+}
+
+test('guide-slots: findSlots da los huecos en píxeles de plantilla, mayor primero', () => {
+  const image = imageWith(512, [[10, 20, 20, 10], [100, 400, 40, 30], [300, 300, 2, 2]]);
+  assertDeepEqual(findSlots(image, 2048), [
+    { x: 400, y: 1600, w: 160, h: 120 },
+    { x: 40, y: 80, w: 80, h: 40 },
+  ]);
+  assertEqual(findSlots(image, 2048, { minArea: 1 }).length, 3);
+  assertDeepEqual(findSlots(imageWith(16, []), 2048), []);
+});
+
+test('guide-slots: slotRotation gira el de arriba de una pareja reflejada', () => {
+  const upper = { x: 400, y: 500, w: 200, h: 100 };
+  const lower = { x: 400, y: 1900 - 100, w: 200, h: 100 }; // refleja upper respecto a y = 1200 (ver centros)
+  const alone = { x: 1200, y: 100, w: 80, h: 80 };
+  const slots = [upper, lower, alone];
+  const c = (upper.y + upper.h / 2 + lower.y + lower.h / 2) / 2;
+  assertEqual(slotRotation(upper, slots, c), 180);
+  assertEqual(slotRotation(lower, slots, c), 0);
+  assertEqual(slotRotation(alone, slots, c), 0);
+  assertEqual(slotRotation(upper, slots, null), 0);
+});
+
+test('align: centerPatch centra la caja, no el anclaje', () => {
+  const rect = rectAt(100, 200, 400, 300);
+  const boxOf = (layer) => layerBox(layer, { measureText, assets: new Map() });
+  assertDeepEqual(centerPatch(rect, boxOf(rect), SIZE, 'x'), { x: 824, y: 200 });
+  assertDeepEqual(centerPatch(rect, boxOf(rect), SIZE, 'y'), { x: 100, y: 874 });
+  const text = layerOf('text', { x: 100, y: 200, rotation: 0 });
+  const offCentre = () => ({ left: 0, right: 100, ascent: 20, descent: 20 });
+  const box = layerBox(text, { measureText: offCentre, assets: new Map() });
+  assertDeepEqual(centerPatch(text, box, SIZE, 'x'), { x: 974, y: 200 });
+  assertEqual(centerPatch(layerOf('fill', { color: '#000000' }), null, SIZE, 'x'), null);
+});

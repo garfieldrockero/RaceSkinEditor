@@ -3,7 +3,7 @@
 
 import { IoError } from '../io/errors.js';
 
-const DEFAULT_NAME = 'Livery sin título';
+const DEFAULT_NAME = 'Diseño sin título';
 
 /** Recursos que usa alguna capa, en orden de aparición. */
 function usedAssets(doc) {
