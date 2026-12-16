@@ -8,6 +8,9 @@ import { createRenderLoop } from '../editor/scheduler.js';
 import { layerBox, containsPoint, hitTest, createTextMeasurer } from '../editor/hittest.js';
 import { movePatch, scalePatch, rotatePatch, normalizeAngle } from '../editor/transform.js';
 import { validateProject } from '../io/project.js';
+import {
+  createStroke, commitStroke, previewState, sampleColor, joinsSamples, mirrorY, canAddBitmap,
+} from '../editor/brush.js';
 
 // ---------------------------------------------------------------- utilidades
 
@@ -736,4 +739,177 @@ test('transformar: un arrastre entero es un solo paso de deshacer', () => {
   store.undo(); // el único paso que queda es el de añadir la capa
   assertEqual(store.getState().doc.layers.length, 0);
   assert(!store.canUndo());
+});
+
+// ---------------------------------------------------------------- pincel, borrador y cuentagotas
+
+const rgba = (canvas, x, y) => Array.from(canvas.getContext('2d').getImageData(x, y, 1, 1).data);
+const alphaAt = (canvas, x, y) => rgba(canvas, x, y)[3];
+
+function brushStroke(options = {}) {
+  return createStroke({ size: SIZE, color: '#ff0000', diameter: 8, ...options });
+}
+
+// Traza una línea horizontal y la guarda en el documento.
+function paintLine(store, y, options = {}, layerId = null) {
+  const layer = store.getState().doc.layers.find((item) => item.id === layerId);
+  const base = layer ? store.getState().doc.assets.get(layer.props.asset).image : null;
+  const stroke = brushStroke({ base, ...options });
+  stroke.to(8, y, false);
+  stroke.to(56, y);
+  return commitStroke(store, { layerId, image: stroke.flush(), target: 'paint' });
+}
+
+const bitmapOf = (store, id) => {
+  const { doc } = store.getState();
+  return doc.assets.get(doc.layers.find((layer) => layer.id === id).props.asset).image;
+};
+
+test('pincel: la línea es continua, respeta el grosor y la opacidad se aplica una sola vez', () => {
+  const stroke = brushStroke({ opacity: 0.5 });
+  stroke.to(8, 32, false);
+  stroke.to(56, 32);
+  stroke.to(8, 32); // de vuelta por el mismo sitio
+  const canvas = stroke.flush();
+  for (let x = 8; x <= 56; x++) assert(Math.abs(alphaAt(canvas, x, 32) - 128) <= 3, `hueco o doble opacidad en x=${x}`);
+  assertEqual(alphaAt(canvas, 32, 40), 0);
+  assert(stroke.painted);
+});
+
+test('pincel: sin unir no dibuja línea, la dureza suaviza el borde y fuera del lienzo no pinta', () => {
+  const stroke = brushStroke();
+  stroke.to(8, 8, false);
+  stroke.to(56, 8, false);
+  stroke.lift();
+  stroke.to(8, 56);
+  const canvas = stroke.flush();
+  assertEqual(alphaAt(canvas, 32, 8), 0);
+  assertEqual(alphaAt(canvas, 8, 32), 0);
+  assertEqual(alphaAt(canvas, 8, 56), 255);
+  const soft = brushStroke({ diameter: 32, hardness: 0 });
+  soft.to(32, 32, false);
+  const edge = alphaAt(soft.flush(), 44, 32);
+  assert(edge > 0 && edge < 128, `borde suave: ${edge}`);
+  const outside = brushStroke();
+  outside.to(-50, -50, false);
+  assert(!outside.painted);
+});
+
+test('pincel: la simetría pinta en los dos sitios', () => {
+  assertEqual(mirrorY(10, 32), 54);
+  const stroke = brushStroke({ mirrorC: 32 });
+  stroke.to(20, 10, false);
+  const canvas = stroke.flush();
+  assertEqual(alphaAt(canvas, 20, 10), 255);
+  assertEqual(alphaAt(canvas, 20, 53), 255);
+  assertEqual(alphaAt(canvas, 20, 32), 0);
+});
+
+test('pincel: cada trazo es un solo paso de deshacer, también el que crea la capa', () => {
+  const store = storeWith([fill('#000000')]);
+  const id = paintLine(store, 16);
+  assertEqual(store.getState().doc.layers.length, 2);
+  assertEqual(store.getState().doc.layers[1].type, 'raster');
+  assertEqual(store.getState().selectedId, id);
+  const first = bitmapOf(store, id);
+  assertEqual(paintLine(store, 48, {}, id), id);
+  assertEqual(alphaAt(bitmapOf(store, id), 32, 16), 255, 'conserva lo anterior');
+  assertEqual(alphaAt(bitmapOf(store, id), 32, 48), 255);
+  assertEqual(alphaAt(first, 32, 48), 0, 'el mapa de bits anterior no se toca');
+  assertEqual(store.getState().doc.assets.size, 1, 'el recurso sustituido sale del documento');
+  store.undo();
+  assert(bitmapOf(store, id) === first);
+  assertEqual(store.getState().doc.assets.size, 1, 'deshacer no deja recursos huérfanos');
+  store.undo();
+  assertEqual(store.getState().doc.layers.length, 1);
+  assertEqual(store.getState().doc.assets.size, 0);
+  store.redo();
+  store.redo();
+  assertEqual(alphaAt(bitmapOf(store, id), 32, 48), 255);
+});
+
+test('pincel: un trazo sobre una capa que ya no existe no se guarda', () => {
+  const store = storeWith([]);
+  const stroke = brushStroke();
+  stroke.to(8, 8, false);
+  assertEqual(commitStroke(store, { layerId: 'l9', image: stroke.flush(), target: 'paint' }), null);
+  assertEqual(store.getState().doc.assets.size, 0);
+});
+
+test('borrador: borra de la capa de pintura y se deshace en un paso', () => {
+  const store = storeWith([]);
+  const id = paintLine(store, 32, { diameter: 16 });
+  paintLine(store, 32, { erase: true, diameter: 6 }, id);
+  assertEqual(alphaAt(bitmapOf(store, id), 32, 32), 0);
+  assertEqual(alphaAt(bitmapOf(store, id), 32, 26), 255);
+  store.undo();
+  assertEqual(alphaAt(bitmapOf(store, id), 32, 32), 255);
+});
+
+test('trazo en curso: el compositor lo muestra sin tocar el documento', () => {
+  const store = storeWith([fill('#000000')]);
+  const compositor = createCompositor({ size: SIZE });
+  compositor.render(store.getState(), 'paint');
+  const stroke = brushStroke();
+  stroke.to(32, 32, false);
+  const draw = () => compositor.render(previewState(store.getState(), { image: stroke.flush(), target: 'paint' }), 'paint');
+  assertEqual(draw().length, 0);
+  assertPixel(compositor, 32, 32, [255, 0, 0, 255]);
+  stroke.to(48, 32);
+  draw(); // mismo canvas, contenido nuevo
+  assertPixel(compositor, 48, 32, [255, 0, 0, 255]);
+  assertEqual(store.getState().doc.layers.length, 1);
+  compositor.render(store.getState(), 'paint');
+  assertPixel(compositor, 32, 32, [0, 0, 0, 255]);
+});
+
+test('cuentagotas: toma el color del compositor', () => {
+  const { compositor } = renderLayers([rect(0, 0, 32, 32, '#12a4f0')]);
+  assertEqual(sampleColor(compositor.canvas, 5.7, 5.2), '#12a4f0');
+  assertEqual(sampleColor(compositor.canvas, 50, 50), null, 'transparente');
+  assertEqual(sampleColor(compositor.canvas, -1, 5), null);
+  assertEqual(sampleColor(compositor.canvas, SIZE, 5), null);
+});
+
+test('saltos de UV y máximo de imágenes', () => {
+  assert(joinsSamples({ x: 0, y: 0 }, { x: 40, y: 0 }, 2));
+  assert(!joinsSamples({ x: 0, y: 0 }, { x: 300, y: 0 }, 8));
+  assert(!joinsSamples({ x: 0, y: 0 }, { x: 0, y: 900 }, 500), 'con tope aunque el puntero vaya rápido');
+  const big = { width: 4096, height: 4096 };
+  const doc = {
+    layers: [{ id: 'l1', props: { asset: 'a1' } }], spec: { layers: [] },
+    assets: new Map([['a1', { image: big }], ['a2', { image: big }], ['a3', { image: big }], ['a4', { image: big }]]),
+  };
+  assert(!canAddBitmap(doc, 2048));
+  assert(canAddBitmap(doc, 2048, 'l1'), 'sustituir el mapa de una capa libera el antiguo');
+});
+
+test('store: el historial olvida los mapas de bits más antiguos al pasar el tope', () => {
+  const store = createStore(createEmptyDoc('mx52016', SIZE), { maxHistoryPixels: SIZE * SIZE * 2 });
+  const id = paintLine(store, 8);
+  for (let y = 16; y <= 56; y += 8) paintLine(store, y, {}, id);
+  let steps = 0;
+  while (store.canUndo()) {
+    store.undo();
+    steps++;
+  }
+  assert(steps >= 1 && steps <= 3, `pasos conservados: ${steps}`);
+});
+
+test('compositor: mirror dibuja la capa y su reflejo, sin doblar la opacidad', () => {
+  const store = storeWith([rect(4, 4, 8, 8, '#ff0000', {})]);
+  const compositor = createCompositor({ size: SIZE, mirrorAxis: 32 });
+  compositor.render(store.getState());
+  assertPixel(compositor, 8, 56, [0, 0, 0, 0]);
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { mirror: true } });
+  compositor.render(store.getState());
+  assertPixel(compositor, 8, 8, [255, 0, 0, 255]);
+  assertPixel(compositor, 8, 56, [255, 0, 0, 255]);
+  assertPixel(compositor, 8, 32, [0, 0, 0, 0]);
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { opacity: 0.5, props: { y: 28 } } }); // cruza el eje
+  compositor.render(store.getState());
+  assertPixel(compositor, 8, 32, [255, 0, 0, 128]);
+  const plain = createCompositor({ size: SIZE });
+  plain.render(store.getState());
+  assertPixel(plain, 8, 24, [0, 0, 0, 0]); // sin eje, mirror se ignora
 });

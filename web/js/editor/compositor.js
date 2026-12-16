@@ -3,6 +3,9 @@
 // getTemplateImage(file) recibe la ruta tal como aparece en manifest.files ("spec_base.png",
 // "patterns/005.png") y devuelve la imagen ya cargada, o null si todavía no está: la capa se salta con un
 // aviso y quien cargue la imagen debe pedir otro render.
+//
+// mirrorAxis (opcional) es el eje y = c de la plantilla: las capas con `mirror` se dibujan además
+// reflejadas (y' = 2c - y). Sin eje, `mirror` se ignora.
 
 import { BLEND_MODES } from '../io/project.js';
 import { FONT_CSS, SPEC_BASE_FILE, patternFile, validateLayerProps } from './layers.js';
@@ -52,12 +55,13 @@ function mod(n, m) {
   return ((n % m) + m) % m;
 }
 
-export function createCompositor({ size, getTemplateImage }) {
+export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) {
   if (!Number.isInteger(size) || size < 1 || size > 4096) throw new TypeError('Tamaño de lienzo no válido.');
   const canvas = newCanvas(size);
   const ctx = canvas.getContext('2d');
   let version = 0;
   let scratch = null; // para capas que necesitan varios trazos
+  let mirrored = null; // capa y reflejo juntos, cuando hay opacidad o fusión
   const sources = []; // { image, data: ImageData }
   const recolored = []; // { image, key, canvas }
   // Composición de las primeras capas, las que no cambiaron entre los dos últimos renders.
@@ -138,33 +142,33 @@ export function createCompositor({ size, getTemplateImage }) {
   }
 
   const painters = new Map([
-    ['fill', (p) => {
+    ['fill', (ctx, p) => {
       ctx.fillStyle = p.color;
       ctx.fillRect(0, 0, size, size);
     }],
-    ['rect', (p) => {
+    ['rect', (ctx, p) => {
       rotateAbout(ctx, p.x + p.w / 2, p.y + p.h / 2, p.rotation);
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, p.h, Math.min(p.radius, p.w / 2, p.h / 2));
       ctx.fillStyle = p.color;
       ctx.fill();
     }],
-    ['ellipse', (p) => {
+    ['ellipse', (ctx, p) => {
       ctx.beginPath();
       ctx.ellipse(p.cx, p.cy, p.rx, p.ry, p.rotation * DEG, 0, Math.PI * 2);
       ctx.fillStyle = p.color;
       ctx.fill();
     }],
-    ['stripes', (p) => {
+    ['stripes', (ctx, p) => {
       ctx.drawImage(drawStripes(p), 0, 0);
     }],
-    ['gradient', (p) => {
+    ['gradient', (ctx, p) => {
       const gradient = ctx.createLinearGradient(p.x0, p.y0, p.x1, p.y1);
       for (const stop of p.stops) gradient.addColorStop(stop.offset, stop.color);
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, size, size);
     }],
-    ['text', (p) => {
+    ['text', (ctx, p) => {
       rotateAbout(ctx, p.x, p.y, p.rotation);
       ctx.font = `${p.weight} ${p.size}px ${FONT_CSS.get(p.font)}`;
       ctx.textAlign = p.align;
@@ -172,7 +176,7 @@ export function createCompositor({ size, getTemplateImage }) {
       ctx.fillStyle = p.color;
       ctx.fillText(p.text, p.x, p.y);
     }],
-    ['image', (p, doc) => {
+    ['image', (ctx, p, doc) => {
       const image = asset(doc, p.asset);
       const x = p.x ?? 0;
       const y = p.y ?? 0;
@@ -181,13 +185,28 @@ export function createCompositor({ size, getTemplateImage }) {
       rotateAbout(ctx, x + w / 2, y + h / 2, p.rotation ?? 0);
       ctx.drawImage(image, x, y, w, h);
     }],
-    ['pattern', (p) => {
+    ['pattern', (ctx, p) => {
       ctx.drawImage(recoloredPattern(templateImage(patternFile(p.index)), p.colors), 0, 0);
     }],
-    ['raster', (p, doc) => {
+    ['raster', (ctx, p, doc) => {
       ctx.drawImage(asset(doc, p.asset), 0, 0, size, size);
     }],
   ]);
+
+  // Dibuja la capa en `context` y, si hay eje, también su reflejo.
+  function paint(context, layer, doc, axis) {
+    const painter = painters.get(layer.type);
+    for (const reflect of axis === null ? [false] : [false, true]) {
+      context.save();
+      // Un pintor puede lanzar (falta una imagen): el estado del lienzo se recupera siempre.
+      try {
+        if (reflect) context.transform(1, 0, 0, -1, 0, 2 * axis);
+        painter(context, layer.props, doc);
+      } finally {
+        context.restore();
+      }
+    }
+  }
 
   function drawLayer(layer, doc) {
     if (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1) {
@@ -195,11 +214,24 @@ export function createCompositor({ size, getTemplateImage }) {
     }
     if (!BLEND_SET.has(layer.blend)) throw new Error('Modo de fusión no válido.');
     validateLayerProps(layer.type, layer.props, doc.assets);
+    const axis = layer.mirror && Number.isFinite(mirrorAxis) ? mirrorAxis : null;
     ctx.save();
     try {
-      ctx.globalAlpha = layer.opacity;
-      ctx.globalCompositeOperation = layer.blend;
-      painters.get(layer.type)(layer.props, doc);
+      if (axis !== null && (layer.opacity < 1 || layer.blend !== 'source-over')) {
+        // Capa y reflejo se juntan antes, para no aplicar dos veces la opacidad donde se solapan.
+        mirrored ??= newCanvas(size);
+        const m = mirrored.getContext('2d');
+        m.setTransform(1, 0, 0, 1, 0, 0);
+        m.clearRect(0, 0, size, size);
+        paint(m, layer, doc, axis);
+        ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blend;
+        ctx.drawImage(mirrored, 0, 0);
+      } else {
+        ctx.globalAlpha = layer.opacity;
+        ctx.globalCompositeOperation = layer.blend;
+        paint(ctx, layer, doc, axis);
+      }
     } finally {
       ctx.restore();
     }

@@ -10,8 +10,9 @@ const DRAG_THRESHOLD = 3; // px CSS antes de considerar que un clic es un arrast
 //   getScene() -> { size, source: canvas, overlays: [{ image, alpha }] } | null
 //   onPointer({ x, y, u, v }) con el puntero en píxeles de plantilla; null al salir.
 //   tool (opcional): { down(screen, view) -> gesto|null, cursorFor(screen, view), key(event) -> bool,
-//     drawOverlay(ctx, view) }. Un gesto es { move(point, event), click(), end(), cancel(), pan }.
-//     Con null o pan: true se desplaza la vista. El botón central o espacio desplazan siempre.
+//     drawOverlay(ctx, view, pointer), wantsHover() }. Un gesto es
+//     { move(point, event), click(), end(), cancel(), pan, immediate }. Con `immediate` se sigue al puntero
+//     desde el primer píxel. Con null o pan: true se desplaza la vista. El botón central o espacio desplazan siempre.
 // scale: píxeles CSS por píxel de plantilla.
 export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
   const ctx = canvas.getContext('2d');
@@ -69,7 +70,7 @@ export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
     ctx.strokeStyle = token('--border-strong');
     ctx.lineWidth = 1;
     ctx.strokeRect(tx - 0.5, ty - 0.5, side + 1, side + 1);
-    tool?.drawOverlay(ctx, view);
+    tool?.drawOverlay(ctx, view, lastPointer);
   }
 
   function requestDraw() {
@@ -136,7 +137,7 @@ export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
       id: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      moved: false,
+      moved: Boolean(gesture?.immediate),
       gesture,
       panning: !gesture || Boolean(gesture.pan),
     };
@@ -162,6 +163,7 @@ export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
     }
     updateCursor();
     reportPointer(lastPointer);
+    if (tool?.wantsHover?.()) requestDraw();
   });
 
   const endDrag = (event) => {
@@ -184,6 +186,7 @@ export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
     hover = false;
     lastPointer = null;
     onPointer(null);
+    if (tool?.wantsHover?.()) requestDraw();
   });
 
   // Espacio + arrastrar desplaza la vista, con el puntero encima o con la vista enfocada.

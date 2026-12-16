@@ -12,7 +12,10 @@ import { exportNames, saveBytes } from './io/files.js';
 import { loadTemplate } from './ui/templates.js';
 import { readImage } from './ui/image-import.js';
 import { createView2D } from './ui/view2d.js';
-import { renderToolbar, setActiveTool, TOOLS } from './ui/toolbar.js';
+import { renderToolbar, setActiveTool, setSymmetry, TOOLS, SYMMETRY } from './ui/toolbar.js';
+import { createPaintTool, bindPaint3d, PAINT_TOOLS } from './ui/paint-tool.js';
+import { createToolOptions } from './ui/tool-options.js';
+import { MAX_ASSET_PIXELS } from './editor/brush.js';
 import { createTransformTool } from './ui/transform-tool.js';
 import { renderLayerList, bindAddMenu } from './ui/layers.js';
 import { createPropsPanel } from './ui/props.js';
@@ -20,14 +23,13 @@ import { renderGuides, GUIDES } from './ui/guides.js';
 import { bindViewport, setViewMode } from './ui/viewport.js';
 import { renderStatus } from './ui/statusbar.js';
 import { bindDialogs, bindExport, fillCarList } from './ui/dialogs.js';
-import { setText } from './ui/dom.js';
+import { setText, token } from './ui/dom.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
 // En el spec los canales son metal (R), rugosidad (G) y barniz (B).
 const SPEC_COLORS = ['#cc3300', '#00b400', '#00ffff'];
 const ADDABLE = ['fill', 'rect', 'ellipse', 'stripes', 'gradient', 'text', 'pattern', 'image'];
-const MAX_ASSET_PIXELS = 64 * 1024 * 1024; // el mismo tope que io/project.js
 
 const viewport = document.getElementById('viewport');
 const statusbar = document.getElementById('statusbar');
@@ -37,6 +39,9 @@ const layerList = document.getElementById('layer-list');
 const guideList = document.querySelector('[data-field="guide-list"]');
 const canvas3d = document.querySelector('#view-3d canvas');
 const canvas2d = document.querySelector('#view-2d canvas');
+const pane3d = document.getElementById('view-3d');
+const pane2d = document.getElementById('view-2d');
+const propsBody = document.querySelector('[data-field="props-body"]');
 const coverageNote = document.querySelector('[data-field="coverage"]');
 const error3d = document.querySelector('[data-field="viewer-error"]');
 const imageInput = document.getElementById('image-file');
@@ -59,6 +64,7 @@ let viewer = null;
 let loadToken = 0;
 let assetCount = 0;
 let composed = { paint: null, spec: null };
+let toolId = 'select';
 const guideState = new Map([['wire', true], ['numbers', true]]);
 
 // Resumen para las pruebas automáticas.
@@ -197,7 +203,7 @@ function toggle(id, key) {
 
 function layerAction(action) {
   const layer = selectedLayer();
-  if (!layer) return;
+  if (!layer || paintTool.busy()) return;
   const list = layersOf(store.getState());
   const index = list.indexOf(layer);
   if (action === 'duplicate') dispatch({ type: 'duplicateLayer', id: layer.id });
@@ -210,6 +216,7 @@ function layerAction(action) {
 
 function setTarget(target) {
   if (!store || store.getState().target === target) return;
+  paintTool.cancel();
   dispatch({ type: 'setTarget', target });
   const top = layersOf(store.getState()).at(-1);
   if (top) dispatch({ type: 'select', id: top.id });
@@ -217,17 +224,95 @@ function setTarget(target) {
 }
 
 function undo() {
-  if (store?.canUndo()) {
+  if (!paintTool.busy() && store?.canUndo()) {
     store.undo();
     say('Deshecho');
   }
 }
 
 function redo() {
-  if (store?.canRedo()) {
+  if (!paintTool.busy() && store?.canRedo()) {
     store.redo();
     say('Rehecho');
   }
+}
+
+// ---------- Pintura a mano y simetría ----------
+
+const mirrorAxis = () => template?.mirror?.c ?? null;
+
+// El color activo pasa también a la capa seleccionada, si tiene color propio.
+function setPickedColor(color, gesture) {
+  toolOptions.sync();
+  const layer = selectedLayer();
+  if (layer && !layer.locked && typeof layer.props.color === 'string') {
+    dispatch({
+      type: 'updateLayer', id: layer.id, patch: { props: { color: color + layer.props.color.slice(7) } },
+      coalesce: gesture,
+    });
+  }
+  say(`Color tomado: ${color}`);
+}
+
+const paintTool = createPaintTool({
+  isReady: () => app.ready,
+  getTool: () => toolId,
+  getStore: () => store,
+  getSize: () => car.paintSize,
+  getCanvas: () => compositors[store.getState().target].canvas,
+  getMirrorAxis: mirrorAxis,
+  redraw: () => renderLoop.request(),
+  say,
+  fail,
+  setColor: setPickedColor,
+});
+
+const toolOptions = createToolOptions(document.querySelector('[data-field="tool-options"]'), {
+  get: () => paintTool.options,
+  set: (patch) => {
+    Object.assign(paintTool.options, patch);
+    toolOptions.sync();
+    renderSymmetry();
+    view2d.requestDraw();
+  },
+  hasMirror: () => mirrorAxis() !== null,
+});
+
+// Con pincel o borrador la simetría es de la herramienta; con las demás, de la capa seleccionada.
+const brushing = () => toolId === 'brush' || toolId === 'eraser';
+
+function renderSymmetry() {
+  const axis = mirrorAxis() !== null;
+  const layer = selectedLayer();
+  setSymmetry(toolbar, {
+    pressed: axis && (brushing() ? paintTool.options.mirror : Boolean(layer?.mirror)),
+    disabled: !axis || (!brushing() && (!layer || layer.locked)),
+  });
+}
+
+function toggleSymmetry() {
+  if (!app.ready || paintTool.busy()) return;
+  if (mirrorAxis() === null) {
+    say('Esta plantilla no tiene eje de simetría. Genera mirror.json con tools/mirror_axis.py.');
+    return;
+  }
+  let on;
+  if (brushing()) {
+    paintTool.options.mirror = !paintTool.options.mirror;
+    on = paintTool.options.mirror;
+    toolOptions.sync();
+  } else {
+    const layer = selectedLayer();
+    if (!layer || layer.locked) {
+      say(layer ? `«${layer.name}» está bloqueada.` : 'Selecciona una capa para reflejarla.');
+      return;
+    }
+    on = !layer.mirror;
+    if (!dispatch({ type: 'updateLayer', id: layer.id, patch: { mirror: on } })) return;
+  }
+  renderSymmetry();
+  view2d.requestDraw();
+  say(`Simetría ${on ? 'activada' : 'desactivada'}${brushing() ? ' en el pincel' : ' en la capa'}`);
 }
 
 // ---------- Pintado de la interfaz ----------
@@ -237,7 +322,7 @@ function swatchOf(layer) {
   return p.color ?? p.colors?.[0] ?? p.stops?.[0]?.color ?? '';
 }
 
-const propsPanel = createPropsPanel(document.querySelector('[data-field="props-body"]'), {
+const propsPanel = createPropsPanel(propsBody, {
   getLayer: selectedLayer,
   patch: (id, patch, gesture) => dispatch({ type: 'updateLayer', id, patch, coalesce: gesture }),
   fonts: FONTS.map((font) => font.id),
@@ -264,6 +349,7 @@ function renderPanels() {
 
   const layer = selectedLayer();
   propsPanel.update(layer);
+  renderSymmetry();
   const index = list.indexOf(layer);
   layerButtons.get('duplicate').disabled = !layer;
   layerButtons.get('up').disabled = !layer || index === list.length - 1;
@@ -298,7 +384,9 @@ function renderGuideButtons() {
 // Redibuja los mapas cuyas capas hayan cambiado y avisa al visor.
 function compose() {
   if (!store || !compositors) return;
-  const state = store.getState();
+  const current = store.getState();
+  // Con un trazo a medias se compone lo pintado hasta ahora, sin tocar el documento.
+  const state = paintTool.preview(current) ?? current;
   const lists = { paint: state.doc.layers, spec: state.doc.spec.layers };
   for (const target of ['paint', 'spec']) {
     if (composed[target] === lists[target]) continue;
@@ -332,13 +420,54 @@ const TOOL_HINTS = {
   select: 'Seleccionar: clic en una capa; arrastra para moverla, o usa las asas para escalar y girar.',
   move: 'Mover: arrastra desde cualquier punto para mover la capa seleccionada.',
   pan: 'Mover la vista: arrastra para desplazar la plantilla.',
+  brush: 'Pincel: pinta en la plantilla o sobre el coche. Fuera del coche, arrastrar gira la cámara.',
+  eraser: 'Borrador: borra en la capa de pintura a mano seleccionada, en la plantilla o sobre el coche.',
+  eyedropper: 'Cuentagotas: clic en la plantilla o en el coche para tomar un color.',
 };
 
 function setTool(id) {
-  transformTool.setTool(id);
+  paintTool.cancel();
+  toolId = id;
+  const painting = PAINT_TOOLS.has(id);
+  if (!painting) transformTool.setTool(id);
   setActiveTool(toolbar, id);
+  toolOptions.show(id);
+  propsBody.hidden = painting;
+  pane2d.classList.toggle('is-painting', painting);
+  pane3d.classList.toggle('is-painting', painting);
+  if (store) renderSymmetry();
   view2d.requestDraw();
   say(TOOL_HINTS[id]);
+}
+
+// La vista 2D usa una sola herramienta: reparte entre la de pintar y la de seleccionar.
+const canvasTool = {
+  down: (screen, view) => (paintTool.active() ? paintTool.down(screen, view) : transformTool.down(screen, view)),
+  cursorFor: (screen, view) => (paintTool.active() ? paintTool.cursorFor() : transformTool.cursorFor(screen, view)),
+  key: (event) => !paintTool.active() && transformTool.key(event),
+  wantsHover: () => paintTool.active(),
+  drawOverlay(ctx, view, pointer) {
+    drawMirrorAxis(ctx, view);
+    if (paintTool.active()) paintTool.drawOverlay(ctx, view, pointer);
+    else transformTool.drawOverlay(ctx, view);
+  },
+};
+
+// Línea discontinua en el eje mientras la simetría está en uso.
+function drawMirrorAxis(ctx, view) {
+  const c = mirrorAxis();
+  if (c === null || !(brushing() ? paintTool.options.mirror : selectedLayer()?.mirror)) return;
+  const from = view.toScreen(0, c);
+  const to = view.toScreen(car.paintSize, c);
+  ctx.save();
+  ctx.setLineDash([8, 6]);
+  ctx.strokeStyle = token('--accent');
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x, to.y);
+  ctx.stroke();
+  ctx.restore();
 }
 
 const view2d = createView2D(canvas2d, {
@@ -355,7 +484,7 @@ const view2d = createView2D(canvas2d, {
   },
   onZoom: (zoom) => renderStatus(statusbar, { zoom }),
   onPointer: (pointer) => renderStatus(statusbar, { pointer }),
-  tool: transformTool,
+  tool: canvasTool,
 });
 
 // ---------- Coche ----------
@@ -409,12 +538,11 @@ async function openCar(entry) {
     await Promise.allSettled(needed.map((file) => nextTemplate.ensure(file)));
     if (token !== loadToken) return;
 
+    paintTool.cancel();
     car = entry;
     template = nextTemplate;
-    compositors = {
-      paint: createCompositor({ size: entry.paintSize, getTemplateImage: template.get }),
-      spec: createCompositor({ size: entry.paintSize, getTemplateImage: template.get }),
-    };
+    const options = { size: entry.paintSize, getTemplateImage: template.get, mirrorAxis: mirrorAxis() };
+    compositors = { paint: createCompositor(options), spec: createCompositor(options) };
     composed = { paint: null, spec: null };
     propsPanel.reset();
     const doc = defaultDoc(entry, template.patterns);
@@ -428,6 +556,7 @@ async function openCar(entry) {
       });
     }
     store.dispatch({ type: 'select', id: 'l1' });
+    toolOptions.show(toolId);
     renderPanels();
     compose();
     view2d.fit();
@@ -583,6 +712,11 @@ function onKey(event) {
     event.preventDefault();
     return;
   }
+  if (key === SYMMETRY.key.toLowerCase()) {
+    if (!event.repeat) toggleSymmetry();
+    event.preventDefault();
+    return;
+  }
   const tool = TOOLS.find((item) => item.kind === 'add' && item.key.toLowerCase() === key);
   if (tool && !event.repeat) {
     addLayer(tool.id);
@@ -594,7 +728,8 @@ function onKey(event) {
 }
 
 function bindUi() {
-  renderToolbar(toolbar, { onAdd: addLayer, onMode: setTool });
+  renderToolbar(toolbar, { onAdd: addLayer, onMode: setTool, onSymmetry: toggleSymmetry });
+  bindPaint3d(pane3d, canvas3d, { getViewer: () => viewer, paint: paintTool });
   bindAddMenu(document.getElementById('add-menu'), layerButtons.get('add'),
     ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : LAYER_TYPE_NAMES.get(type)]),
     addLayer);

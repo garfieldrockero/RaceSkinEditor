@@ -14,6 +14,9 @@ import { BLEND_MODES } from '../io/project.js';
 import { LAYER_TYPE_NAMES, validateLayerProps } from './layers.js';
 
 export const MAX_HISTORY = 100;
+// Los mapas de bits que solo retiene el historial (una pincelada de 2048x2048 son 16 MiB): al pasarse se
+// olvidan los pasos más antiguos.
+export const MAX_HISTORY_PIXELS = 192 * 1024 * 1024;
 const MAX_LAYERS = 500;
 const MAX_ASSETS = 200;
 const MAX_STRING = 200;
@@ -106,6 +109,13 @@ function dropOrphans(prev, next) {
   const assets = new Map(next.assets);
   for (const id of orphans) assets.delete(id);
   return makeDoc(next, next.layers, next.spec.layers, assets);
+}
+
+/** Instantánea sin recursos que ninguna capa use, para que no se acumulen en el historial. */
+function pruneAssets(doc) {
+  const used = referencedAssets(doc);
+  if ([...doc.assets.keys()].every((id) => used.has(id))) return doc;
+  return makeDoc(doc, doc.layers, doc.spec.layers, new Map([...doc.assets].filter(([id]) => used.has(id))));
 }
 
 /** Primer id libre "l<n>" en las dos listas. */
@@ -229,7 +239,7 @@ function addAsset(doc, action) {
   return makeDoc(doc, doc.layers, doc.spec.layers, assets);
 }
 
-export function createStore(initialDoc) {
+export function createStore(initialDoc, { maxHistoryPixels = MAX_HISTORY_PIXELS } = {}) {
   let state = Object.freeze({ doc: importDoc(initialDoc), selectedId: null, target: 'paint', revision: 0 });
   let past = [];
   let future = [];
@@ -251,7 +261,24 @@ export function createStore(initialDoc) {
     return state;
   }
 
-  const snapshot = () => ({ doc: state.doc, selectedId: state.selectedId, target: state.target });
+  const snapshot = () => ({ doc: pruneAssets(state.doc), selectedId: state.selectedId, target: state.target });
+
+  // Olvida los pasos más antiguos mientras sus imágenes pesen demasiado; siempre queda uno.
+  function trimHistory() {
+    const seen = new Set();
+    let pixels = 0;
+    for (let i = past.length - 1; i >= 0; i--) {
+      for (const { image } of past[i].doc.assets.values()) {
+        if (seen.has(image)) continue;
+        seen.add(image);
+        pixels += (image.width || 0) * (image.height || 0);
+      }
+      if (pixels > maxHistoryPixels && i < past.length - 1) {
+        past.splice(0, i + 1);
+        return;
+      }
+    }
+  }
 
   function dispatch(action) {
     const target = action.target ?? state.target;
@@ -303,6 +330,7 @@ export function createStore(initialDoc) {
     if (key === null || key !== lastKey) {
       past.push(snapshot());
       if (past.length > MAX_HISTORY) past.shift();
+      trimHistory();
     }
     lastKey = key;
     future = [];

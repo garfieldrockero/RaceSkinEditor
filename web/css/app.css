@@ -72,6 +72,7 @@
 .pane-canvas { display: block; inline-size: 100%; block-size: 100%; }
 .canvas-2d { cursor: grab; touch-action: none; }
 .canvas-2d:focus-visible { outline-offset: -2px; }
+.pane.is-painting .pane-canvas { cursor: crosshair; touch-action: none; }
 .pane-note, .pane-error {
   position: absolute;
   inset-inline: var(--sp-2);
@@ -189,6 +190,8 @@
 #guides { flex: none; }
 #props-panel { flex: 0 1 auto; min-block-size: 140px; max-block-size: 52%; }
 .props-body { display: grid; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3) var(--sp-3); overflow-y: auto; }
+.props-body[hidden] { display: none; }
+.prop-check { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xs); }
 .prop-group { display: grid; gap: var(--sp-2); }
 .prop-group > h3 { color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
 .prop-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 44px; align-items: center; gap: var(--sp-2); }

@@ -5,7 +5,7 @@ const FILE_RE = /^(patterns\/)?[a-z0-9_]+\.png$/;
 const PATTERN_RE = /^patterns\/([0-9]{3})\.png$/;
 
 // loadTemplate(key, { onImage(file), onError(file) })
-//   -> { files, patterns: [n], fileOf(name), get(file), ensure(file) }
+//   -> { patterns: [n], mirror: { c, score } | null, fileOf(name), get(file), ensure(file) }
 // get() es síncrono (lo que pide el compositor): devuelve la imagen o null y, si falta, la carga.
 export async function loadTemplate(key, { onImage, onError }) {
   if (!KEY_RE.test(key)) throw new Error('Nombre de plantilla no válido.');
@@ -61,5 +61,18 @@ export async function loadTemplate(key, { onImage, onError }) {
     return typeof file === 'string' && FILE_RE.test(file) ? file : null;
   }
 
-  return { patterns, fileOf, get, ensure };
+  return { patterns, mirror: await loadMirror(base), fileOf, get, ensure };
+}
+
+// mirror.json (tools/mirror_axis.py) es opcional: sin él no hay simetría.
+async function loadMirror(base) {
+  try {
+    const response = await fetch(`${base}mirror.json`);
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (data?.axis !== 'y' || !Number.isFinite(data.c) || data.c <= 0 || data.c >= 8192) return null;
+    return { c: data.c, score: Number(data.score) || 0 };
+  } catch (_e) {
+    return null;
+  }
 }
