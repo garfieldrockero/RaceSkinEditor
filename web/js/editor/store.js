@@ -125,9 +125,16 @@ function pruneAssets(doc) {
 }
 
 /** Primer id libre "l<n>" en las dos listas. */
+// Never hands out an id still named by a layer or by a finish copy `f-l<n>`: a copy left behind by a deleted
+// paint layer must not be attributed to a new layer that reuses its id.
 export function nextLayerId(doc) {
+  let max = 0;
+  for (const layer of [...doc.layers, ...doc.spec.layers]) {
+    const match = /^(?:f-)?l(\d+)$/.exec(layer.id);
+    if (match) max = Math.max(max, Number(match[1]));
+  }
   const used = new Set([...doc.layers, ...doc.spec.layers].map((l) => l.id));
-  let n = used.size + 1;
+  let n = Math.max(max, used.size) + 1;
   while (used.has(`l${n}`)) n++;
   return `l${n}`;
 }

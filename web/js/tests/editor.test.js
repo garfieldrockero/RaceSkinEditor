@@ -184,6 +184,13 @@ test(`store: el historial se limita a ${MAX_HISTORY} pasos`, () => {
   assertEqual(store.getState().doc.layers[0].props.x, 20);
 });
 
+test('store: nextLayerId no reutiliza el id de una copia de acabado huérfana', () => {
+  const doc = createEmptyDoc('formulavee', 1024);
+  doc.layers.push({ ...fill('#000000'), id: 'l1' });
+  doc.spec.layers.push({ ...fill('#00c800'), id: 'f-l2' });
+  assertEqual(nextLayerId(doc), 'l3');
+});
+
 test('store: setTarget separa pintura y spec; setCar y load', () => {
   const store = storeWith([fill('#000000')]);
   store.dispatch({ type: 'setTarget', target: 'spec' });
