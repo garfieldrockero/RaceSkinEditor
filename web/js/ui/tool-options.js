@@ -1,7 +1,8 @@
 // Opciones de la herramienta de pintura activa (pincel, borrador o cuentagotas) en el panel de
 // propiedades.
-import { h, uid } from './dom.js';
+import { h } from './dom.js';
 import { colorField } from './color-field.js';
+import { rangeNumber } from './range-number.js';
 
 const TITLES = { brush: 'Pincel', eraser: 'Borrador', eyedropper: 'Cuentagotas' };
 
@@ -10,21 +11,11 @@ const TITLES = { brush: 'Pincel', eraser: 'Borrador', eyedropper: 'Cuentagotas' 
 export function createToolOptions(el, api) {
   let syncers = [];
 
-  function row(label, control, extra) {
-    control.id = uid('tool');
-    return h('div', { class: extra ? 'prop-row' : 'prop-row prop-row-wide' },
-      h('label', { for: control.id, text: label }), control, extra);
-  }
-
   function range(label, key, min, max, unit) {
-    const input = h('input', { type: 'range', min, max, step: 1, data: { option: key } });
-    const output = h('span', { class: 'prop-value' });
-    input.addEventListener('input', () => api.set({ [key]: Number(input.value) }));
-    syncers.push((options) => {
-      input.value = String(options[key]);
-      output.textContent = `${options[key]} ${unit}`;
-    });
-    return row(label, input, output);
+    const field = rangeNumber({ label, min, max, unit, onInput: (value) => api.set({ [key]: value }) });
+    field.element.querySelector('input[type="range"]').dataset.option = key;
+    syncers.push((options) => field.set(options[key]));
+    return field.element;
   }
 
   function color() {

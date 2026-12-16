@@ -61,7 +61,7 @@
     <div class="stage">
     <section id="view-3d" class="pane" aria-label="Vista 3D del coche">
       <span class="pane-tag">Vista 3D</span>
-      <canvas class="pane-canvas" role="img" aria-label="Coche en 3D con la skin aplicada"></canvas>
+      <canvas class="pane-canvas canvas-3d" tabindex="0" role="application" aria-label="Coche en 3D con la skin aplicada. Las flechas giran la vista 15 grados (5 con Mayús), más y menos acercan y alejan, cero vuelve a la vista de tres cuartos."></canvas>
       <p class="pane-note" data-field="coverage" hidden></p>
       <p class="pane-error" data-field="viewer-error" hidden></p>
     </section>
@@ -144,6 +144,31 @@
 </div>
 <input id="image-file" type="file" accept="image/png,image/jpeg" hidden>
 <input id="project-file" type="file" accept=".skinproj" hidden>
+<input id="logo-file" type="file" accept="image/png,image/jpeg" hidden>
+
+<dialog id="dlg-number" class="dialog" aria-labelledby="dlg-number-title">
+  <div class="dialog-head">
+    <h2 id="dlg-number-title">Poner número</h2>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+  </div>
+  <div class="dialog-body">
+    <div class="field">
+      <label for="number-value">Dorsal</label>
+      <input id="number-value" class="input number-value" type="text" inputmode="numeric" maxlength="3" autocomplete="off" autofocus aria-describedby="number-error">
+      <p id="number-error" class="error" hidden>Escribe de 1 a 3 cifras.</p>
+    </div>
+    <div data-field="number-color"></div>
+    <fieldset class="field">
+      <legend class="field-label">Dónde</legend>
+      <canvas class="number-preview" data-field="number-preview" width="480" height="480" aria-hidden="true"></canvas>
+      <div class="option-list" data-field="number-slots"></div>
+    </fieldset>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn" data-close-dialog>Cancelar</button>
+    <button type="button" class="btn btn-primary" data-number-action disabled>Poner número</button>
+  </div>
+</dialog>
 
 <dialog id="dlg-export" class="dialog" aria-labelledby="dlg-export-title">
   <div class="dialog-head">
@@ -243,6 +268,7 @@
         <dt><kbd>E</kbd></dt><dd>Borrador</dd>
         <dt><kbd>I</kbd></dt><dd>Cuentagotas</dd>
         <dt><kbd>S</kbd></dt><dd>Simetría</dd>
+        <dt><kbd>Flechas</kbd></dt><dd>Con el foco en la barra, cambiar de botón</dd>
       </dl>
     </section>
     <section class="shortcut-group">
@@ -254,6 +280,16 @@
         <dt><kbd>R</kbd></dt><dd>Rectángulo</dd>
         <dt><kbd>O</kbd></dt><dd>Elipse</dd>
         <dt><kbd>G</kbd></dt><dd>Degradado</dd>
+        <dt><kbd>Ctrl+V</kbd></dt><dd>Pegar una imagen</dd>
+        <dt><kbd>Esc</kbd></dt><dd>Cancelar la colocación</dd>
+      </dl>
+    </section>
+    <section class="shortcut-group">
+      <h3>Con el coche 3D enfocado</h3>
+      <dl class="shortcuts">
+        <dt><kbd>Flechas</kbd></dt><dd>Girar la vista 15° (5° con Mayús)</dd>
+        <dt><kbd>+ y -</kbd></dt><dd>Acercar y alejar</dd>
+        <dt><kbd>0</kbd></dt><dd>Vista de tres cuartos</dd>
       </dl>
     </section>
     <section class="shortcut-group">

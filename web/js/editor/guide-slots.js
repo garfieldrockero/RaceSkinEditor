@@ -61,15 +61,17 @@ export function findSlots(imageData, templateSize, { minArea = 1600 } = {}) {
 }
 
 /**
- * Giro del dorsal en un hueco. Si tiene pareja reflejada respecto al eje y = mirrorC, el de arriba va a
- * 180 grados y el de abajo a 0; sin pareja o sin eje, 0.
- * Hipótesis deducida de los diseños oficiales (el costado superior está girado): se comprueba en captura.
- * @returns {0|180}
+ * Giro del dorsal en un hueco. El que cruza el eje y = mirrorC (el morro) va a 90 grados, como la «E»
+ * oficial del morro del Formula Vee. De una pareja reflejada respecto al eje, el de arriba va a 180 y el
+ * de abajo a 0; sin pareja o sin eje, 0.
+ * Deducido del texto oficial junto a los huecos; falta verlo en el simulador.
+ * @returns {0|90|180}
  */
 export function slotRotation(slot, slots, mirrorC) {
   if (!Number.isFinite(mirrorC)) return 0;
   const cx = slot.x + slot.w / 2;
   const cy = slot.y + slot.h / 2;
+  if (Math.abs(cy - mirrorC) < slot.h / 2) return 90;
   if (cy >= mirrorC) return 0;
   const tolerance = Math.max(16, Math.min(slot.w, slot.h) / 4);
   const paired = slots.some((other) => {

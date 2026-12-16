@@ -2,6 +2,9 @@
 // para no destruir un control mientras se arrastra.
 import { h, icon, uid } from './dom.js';
 import { colorField } from './color-field.js';
+import { rangeNumber } from './range-number.js';
+
+const BOXED_TYPES = new Set(['rect', 'ellipse', 'text', 'image']);
 
 export const BLEND_OPTIONS = [
   ['source-over', 'Normal'], ['multiply', 'Multiplicar'], ['screen', 'Trama'], ['overlay', 'Superponer'],
@@ -22,6 +25,7 @@ function signatureOf(layer) {
 }
 
 // createPropsPanel(body, { getLayer(), patch(id, patch, gesture), fonts: [id], getPatterns(): [n],
+//     position: { place(layer), center(layer, 'x'|'y') },
 //     finish?: { options: [{ id, label, color }], isPaint(id), of(id), apply(layer, id) } })
 //   -> { update(layer) }
 export function createPropsPanel(body, api) {
@@ -82,13 +86,44 @@ export function createPropsPanel(body, api) {
   }
 
   function rangeField(label, { min, max, unit, read, toPatch }) {
-    const input = h('input', { type: 'range', min, max, step: 1 });
-    const output = h('span', { class: 'prop-value' });
-    bind(input, (layer) => Math.round(read(layer)), parseNumber(min, max), toPatch);
-    syncers.push((layer) => {
-      output.textContent = `${Math.round(read(layer))} ${unit}`;
+    let gesture = null;
+    const end = () => {
+      gesture = null;
+    };
+    const field = rangeNumber({
+      label, min, max, unit,
+      onInput: (value) => {
+        const layer = api.getLayer();
+        if (!layer) return;
+        if (gesture === null) {
+          gestureCount += 1;
+          gesture = `props-${gestureCount}`;
+        }
+        api.patch(layer.id, toPatch(value, layer), gesture);
+      },
+      onCommit: end,
     });
-    return row(label, input, output);
+    field.element.addEventListener('focusout', end);
+    syncers.push((layer) => field.set(Math.round(read(layer))));
+    return field.element;
+  }
+
+  function positionRow() {
+    const button = (iconName, text, label, onClick) => h('button', {
+      type: 'button',
+      class: 'btn',
+      'aria-label': label,
+      on: {
+        click: () => {
+          const layer = api.getLayer();
+          if (layer) onClick(layer);
+        },
+      },
+    }, iconName ? icon(iconName) : null, h('span', { text }));
+    return h('div', { class: 'prop-position', role: 'group', 'aria-label': 'Posición' },
+      button(null, 'Colocar con un clic', 'Colocar con un clic', (layer) => api.position.place(layer)),
+      button('center-h', 'Centrar horizontal', 'Centrar horizontal', (layer) => api.position.center(layer, 'x')),
+      button('center-v', 'Centrar vertical', 'Centrar vertical', (layer) => api.position.center(layer, 'y')));
   }
 
   const propRange = (label, key, min, max, unit) =>
@@ -294,6 +329,7 @@ export function createPropsPanel(body, api) {
     });
 
     const content = builders.get(layer.type)?.(layer) ?? [];
+    if (BOXED_TYPES.has(layer.type)) content.push(positionRow());
     const groups = [
       layer.locked ? h('p', { class: 'prop-empty', text: 'Capa bloqueada. Desbloquéala para editarla.' }) : null,
       content.length

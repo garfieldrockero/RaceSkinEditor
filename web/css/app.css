@@ -123,8 +123,31 @@
 .pane { position: relative; min-inline-size: 0; min-block-size: 0; overflow: clip; background: var(--surface-canvas); }
 .pane-canvas { display: block; inline-size: 100%; block-size: 100%; }
 .canvas-2d { cursor: grab; touch-action: none; }
-.canvas-2d:focus-visible { outline-offset: -2px; }
-.pane.is-painting .pane-canvas { cursor: crosshair; touch-action: none; }
+.canvas-2d:focus-visible, .canvas-3d:focus-visible { outline-offset: -2px; }
+.pane.is-painting .pane-canvas, .pane.is-placing .pane-canvas { cursor: crosshair; touch-action: none; }
+
+/* Aviso del modo colocación, sobre el lienzo */
+.placement {
+  position: absolute;
+  inset-block-start: calc(var(--sp-5) + var(--sp-2));
+  inset-inline: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2) var(--sp-3);
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 2 * var(--sp-3));
+  margin-inline: auto;
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-3);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-pop);
+}
+.placement[hidden] { display: none; }
+.placement-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .pane-note, .pane-error {
   position: absolute;
   inset-inline: var(--sp-2);
@@ -328,6 +351,22 @@
 }
 .prop-more-body { display: grid; gap: var(--sp-2); }
 .prop-actions { display: flex; justify-content: flex-end; gap: var(--sp-1); }
+.prop-position { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); }
+.prop-position > .btn { gap: var(--sp-1); padding-inline: var(--sp-1); font-size: var(--fs-xs); }
+.prop-position > :first-child { grid-column: 1 / -1; }
+
+/* Diálogo de número */
+.number-value { max-inline-size: 12ch; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.number-preview {
+  inline-size: min(240px, 100%);
+  aspect-ratio: 1;
+  justify-self: center;
+  margin-block: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-canvas);
+}
+.number-preview[hidden] { display: none; }
 .prop-radios { display: grid; gap: var(--sp-1); }
 
 /* Barra de estado */

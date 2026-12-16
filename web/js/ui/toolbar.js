@@ -57,6 +57,33 @@ export function setSymmetry(el, { pressed, disabled }) {
   if (!btn) return;
   btn.setAttribute('aria-pressed', String(pressed));
   btn.disabled = disabled;
+  // Un botón desactivado no puede ser la parada de tabulador de la barra.
+  if (disabled && btn.tabIndex === 0) setTabStop(el, el.querySelector('[data-tool]:not(:disabled)'));
+}
+
+function setTabStop(el, target) {
+  if (!target) return;
+  for (const btn of el.querySelectorAll('[data-tool]')) btn.tabIndex = btn === target ? 0 : -1;
+}
+
+// Foco itinerante (patrón ARIA «toolbar»): una sola parada de tabulador; flechas, Inicio y Fin.
+function bindRoving(el) {
+  el.addEventListener('focusin', (event) => {
+    const btn = event.target.closest('[data-tool]');
+    if (btn) setTabStop(el, btn);
+  });
+  el.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const buttons = [...el.querySelectorAll('[data-tool]:not(:disabled)')];
+    const at = buttons.indexOf(document.activeElement);
+    if (at < 0) return;
+    const to = {
+      ArrowDown: at + 1, ArrowRight: at + 1, ArrowUp: at - 1, ArrowLeft: at - 1, Home: 0, End: buttons.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    buttons[(to + buttons.length) % buttons.length].focus();
+  });
 }
 
 // renderToolbar(el, { onAdd(type), onMode(id), onSymmetry() })
@@ -66,4 +93,6 @@ export function renderToolbar(el, handlers) {
     group('Pintar', [...of('mode'), button(SYMMETRY, handlers)]),
     h('div', { class: 'toolbar-sep', role: 'separator' }),
     group('Añadir', of('add')));
+  setTabStop(el, el.querySelector('[data-tool]'));
+  bindRoving(el);
 }

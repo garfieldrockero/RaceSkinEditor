@@ -234,5 +234,12 @@ export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
 
   new ResizeObserver(requestDraw).observe(canvas);
 
-  return { requestDraw, zoomBy, fit };
+  // Punto de plantilla bajo unas coordenadas de la ventana, o null con la vista oculta.
+  function clientToDoc(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return view.toDoc(clientX - rect.left, clientY - rect.top);
+  }
+
+  return { requestDraw, zoomBy, fit, clientToDoc };
 }

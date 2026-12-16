@@ -34,7 +34,13 @@ import { createSideTabs } from './ui/side-tabs.js';
 import { createDesignTab } from './ui/design-tab.js';
 import { createCoverageView } from './ui/coverage-view.js';
 import { createFinishActions } from './ui/finish-actions.js';
-import { FINISHES } from './editor/finishes.js';
+import { FINISHES, finishIdFor } from './editor/finishes.js';
+import { layerBox } from './editor/hittest.js';
+import { centerPatch } from './editor/align.js';
+import { createPlacement } from './ui/placement.js';
+import { createInsert, isTyping } from './ui/insert.js';
+import { createNumberDialog } from './ui/number-dialog.js';
+import { bindOrbitKeys } from './ui/viewport.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
@@ -176,7 +182,7 @@ function defaultProps(type, size, colors) {
       return { x0: 0, y0: 0, x1: size, y1: 0, stops: [{ offset: 0, color: c1 }, { offset: 1, color: c3 }] };
     case 'text':
       return {
-        text: '27', font: 'Arial Black', size: 240, weight: 900, x: mid, y: mid,
+        text: 'Texto', font: 'Arial Black', size: 160, weight: 900, x: mid, y: mid,
         rotation: 0, color: c2, align: 'center',
       };
     case 'pattern':
@@ -186,8 +192,24 @@ function defaultProps(type, size, colors) {
   }
 }
 
+// Color de las capas nuevas en el mapa que se está editando.
+const layerColors = () => (store.getState().target === 'spec' ? SPEC_COLORS : PAINT_COLORS);
+
+let removeCount = 0;
+
+// Quita una capa. Si es de pintura, su copia de acabado `f-<id>` se va en el mismo paso de deshacer.
+// Devuelve { copy: boolean } o null si no se ha podido.
+function removeLayer(layer, target, coalesce) {
+  if (!dispatch({ type: 'removeLayer', id: layer.id, target, coalesce })) return null;
+  const id = finishIdFor(layer.id);
+  const copy = target === 'paint' && store.getState().doc.spec.layers.some((item) => item.id === id);
+  if (copy) dispatch({ type: 'removeLayer', id, target: 'spec', coalesce });
+  return { copy };
+}
+
 function addLayer(type) {
   if (!app.ready) return;
+  placement.cancel();
   if (type === 'image') {
     imageInput.value = '';
     imageInput.click();
@@ -197,15 +219,15 @@ function addLayer(type) {
     fail('Este coche no tiene patrones.');
     return;
   }
-  const colors = store.getState().target === 'spec' ? SPEC_COLORS : PAINT_COLORS;
-  const layer = { type, props: defaultProps(type, car.paintSize, colors) };
+  const layer = { type, props: defaultProps(type, car.paintSize, layerColors()) };
   tabs.show('layers');
   if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${LAYER_TYPE_NAMES.get(type)}`);
 }
 
 // Añade `image` como capa de imagen del mapa activo. `mode` 'base' sustituye la capa de abajo y la
-// estira a toda la plantilla. Devuelve el nombre; lanza si no se puede.
-function placeImage(image, fileName, mode = 'layer') {
+// estira a toda la plantilla. Con `at` (colocada a mano) va centrada ahí y es más pequeña.
+// Devuelve el nombre; lanza si no se puede.
+function placeImage(image, fileName, mode = 'layer', at = null) {
   const { doc } = store.getState();
   let pixels = image.width * image.height;
   for (const asset of doc.assets.values()) pixels += asset.image.width * asset.image.height;
@@ -223,17 +245,19 @@ function placeImage(image, fileName, mode = 'layer') {
   const name = fileName.slice(0, 200);
   tabs.show('layers');
   const size = car.paintSize;
-  // Una imagen del tamaño de la plantilla va tal cual; las demás caben en media, centradas y sin ampliar.
+  // Una imagen del tamaño de la plantilla va tal cual; las demás caben en media (un cuarto si se colocan
+  // a mano, que suelen ser logos), sin ampliar.
   const full = mode === 'base' || (image.width === size && image.height === size);
-  const scale = Math.min(1, (size * 0.5) / Math.max(image.width, image.height));
+  const scale = Math.min(1, (size * (at ? 0.25 : 0.5)) / Math.max(image.width, image.height));
   const w = full ? size : Math.round(image.width * scale);
   const h = full ? size : Math.round(image.height * scale);
-  const props = { asset: id, x: Math.round((size - w) / 2), y: Math.round((size - h) / 2), w, h, rotation: 0 };
+  const centre = full || !at ? { x: size / 2, y: size / 2 } : at;
+  const props = { asset: id, x: Math.round(centre.x - w / 2), y: Math.round(centre.y - h / 2), w, h, rotation: 0 };
   // Quitar la base y poner la nueva es un solo paso de deshacer.
   const coalesce = `import-${id}`;
   // El recurso, antes: si no cabe, la base sigue en su sitio.
   store.dispatch({ type: 'addAsset', id, image, name, mime: 'image/png' });
-  if (mode === 'base' && bottom) store.dispatch({ type: 'removeLayer', id: bottom.id, coalesce });
+  if (mode === 'base' && bottom) removeLayer(bottom, store.getState().target, coalesce);
   store.dispatch({
     type: 'addLayer', coalesce, index: mode === 'base' ? 0 : undefined,
     layer: { id: nextLayerId(store.getState().doc), type: 'image', name, props },
@@ -266,13 +290,16 @@ function layerAction(action) {
   if (action === 'duplicate') dispatch({ type: 'duplicateLayer', id: layer.id });
   if (action === 'up') dispatch({ type: 'moveLayer', id: layer.id, to: index + 1 });
   if (action === 'down') dispatch({ type: 'moveLayer', id: layer.id, to: index - 1 });
-  if (action === 'delete' && !layer.locked && dispatch({ type: 'removeLayer', id: layer.id })) {
-    say(`Capa eliminada: ${layer.name}. Ctrl+Z la recupera.`);
+  if (action === 'delete' && !layer.locked) {
+    removeCount += 1;
+    const removed = removeLayer(layer, store.getState().target, `delete-${removeCount}`);
+    if (removed) say(`Capa eliminada: ${layer.name}${removed.copy ? ' y su acabado' : ''}. Ctrl+Z la recupera.`);
   }
 }
 
 function setTarget(target) {
   if (!store || store.getState().target === target) return;
+  placement.cancel();
   paintTool.cancel();
   dispatch({ type: 'setTarget', target });
   const top = layersOf(store.getState()).at(-1);
@@ -379,6 +406,17 @@ const propsPanel = createPropsPanel(propsBody, {
   patch: (id, patch, gesture) => dispatch({ type: 'updateLayer', id, patch, coalesce: gesture }),
   fonts: FONTS.map((font) => font.id),
   getPatterns: () => template?.patterns ?? [],
+  position: {
+    place: (layer) => insert.move(layer),
+    center: (layer, axis) => {
+      const box = layerBox(layer, { measureText, assets: store.getState().doc.assets });
+      const props = centerPatch(layer, box, car.paintSize, axis);
+      if (!props || Object.entries(props).every(([key, value]) => layer.props[key] === value)) return;
+      if (dispatch({ type: 'updateLayer', id: layer.id, patch: { props } })) {
+        say(`Centrada en ${axis === 'x' ? 'horizontal' : 'vertical'}: ${layer.name}`);
+      }
+    },
+  },
   finish: {
     options: FINISHES,
     isPaint: (id) => store.getState().doc.layers.some((layer) => layer.id === id),
@@ -527,6 +565,7 @@ const TOOL_HINTS = {
 };
 
 function setTool(id) {
+  placement.cancel();
   paintTool.cancel();
   toolId = id;
   const painting = PAINT_TOOLS.has(id);
@@ -542,16 +581,19 @@ function setTool(id) {
   say(TOOL_HINTS[id]);
 }
 
-// La vista 2D usa una sola herramienta: reparte entre la de pintar y la de seleccionar.
+// La vista 2D usa una sola herramienta: reparte entre la de colocar, la de pintar y la de seleccionar.
+const activeTool = () => {
+  if (placement.active()) return placement.tool;
+  return paintTool.active() ? paintTool : transformTool;
+};
 const canvasTool = {
-  down: (screen, view) => (paintTool.active() ? paintTool.down(screen, view) : transformTool.down(screen, view)),
-  cursorFor: (screen, view) => (paintTool.active() ? paintTool.cursorFor() : transformTool.cursorFor(screen, view)),
-  key: (event) => !paintTool.active() && transformTool.key(event),
-  wantsHover: () => paintTool.active(),
+  down: (screen, view) => activeTool().down(screen, view),
+  cursorFor: (screen, view) => activeTool().cursorFor(screen, view),
+  key: (event) => activeTool() === transformTool && transformTool.key(event),
+  wantsHover: () => activeTool() === paintTool,
   drawOverlay(ctx, view, pointer) {
     drawMirrorAxis(ctx, view);
-    if (paintTool.active()) paintTool.drawOverlay(ctx, view, pointer);
-    else transformTool.drawOverlay(ctx, view);
+    activeTool().drawOverlay(ctx, view, pointer);
   },
 };
 
@@ -589,6 +631,44 @@ const view2d = createView2D(canvas2d, {
   onZoom: (zoom) => renderStatus(statusbar, { zoom }),
   onPointer: (pointer) => renderStatus(statusbar, { pointer }),
   tool: canvasTool,
+});
+
+// ---------- Colocar: logo, número, texto, soltar y pegar ----------
+
+const placement = createPlacement({ viewport, getViewer: () => viewer, view2d, say });
+
+const insert = createInsert({
+  viewport,
+  placement,
+  view2d,
+  measureText,
+  numberDialog: createNumberDialog(document.getElementById('dlg-number')),
+  logoInput: document.getElementById('logo-file'),
+  getViewer: () => viewer,
+  getStore: () => store,
+  getCar: () => car,
+  getTemplate: () => template,
+  getPaintCanvas: () => compositors.paint.canvas,
+  generation: () => loadToken,
+  isReady: () => app.ready && !paintTool.busy(),
+  prepare: () => {
+    placement.cancel();
+    if (toolId !== 'select') setTool('select');
+  },
+  dispatch,
+  placeImage: (image, name, at) => placeImage(image, name, 'layer', at),
+  color: () => layerColors()[1],
+  layerAdded: (type) => {
+    tabs.show('layers');
+    // Un texto recién puesto se escribe ya; lo demás deja el foco en la vista, para las flechas.
+    const field = type === 'text' ? propsBody.querySelector('input.input[maxlength="200"]') : null;
+    if (field) field.select();
+    else (canvas2d.clientWidth ? canvas2d : canvas3d).focus({ preventScroll: true });
+  },
+  recall,
+  remember,
+  say,
+  fail,
 });
 
 // ---------- Proyecto y autoguardado ----------
@@ -816,6 +896,7 @@ async function openCar(entry, incoming = null) {
   const errorsBefore = app.errors.length;
   app.ready = false;
   setBusy(true);
+  placement.cancel();
   paintTool.cancel();
   say(`Cargando ${entry.name}…`);
   try {
@@ -1011,8 +1092,7 @@ function onKey(event) {
     return;
   }
   const target = event.target;
-  const typing = target.matches?.('textarea, input:not([type="range"], [type="color"], [type="checkbox"], [type="radio"])');
-  if (typing) return;
+  if (isTyping(target)) return;
   const key = event.key.toLowerCase();
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
     if (key === 'z' && !event.shiftKey) undo();
@@ -1052,9 +1132,11 @@ function onKey(event) {
   if (Object.hasOwn(MODE_KEYS, key)) setViewMode(viewport, MODE_KEYS[key]);
 }
 
-// Logo, número y texto añaden de momento una capa de imagen o de texto.
-const TOOL_LAYERS = new Map([['logo', 'image'], ['number', 'text']]);
-const addFromToolbar = (id) => addLayer(TOOL_LAYERS.get(id) ?? id);
+// Logo, número y texto se colocan donde se quiera; las formas se añaden en el centro.
+function addFromToolbar(id) {
+  if (id === 'logo' || id === 'number' || id === 'text') insert[id]();
+  else addLayer(id);
+}
 
 // Menú «Guías»: popover nativo colocado bajo su botón, con la opacidad común a todas.
 function bindGuidesMenu() {
@@ -1103,6 +1185,7 @@ function bindUi() {
   bindEmptyPanel();
   bindOpenProject();
   bindPaint3d(pane3d, canvas3d, { getViewer: () => viewer, paint: paintTool });
+  bindOrbitKeys(canvas3d, () => viewer);
   bindAddMenu(document.getElementById('add-menu'), layerButtons.get('add'),
     ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : LAYER_TYPE_NAMES.get(type)]),
     addLayer);
@@ -1146,7 +1229,10 @@ function bindUi() {
     if (unsaved() && (!autosaver || autosaveProblem)) event.preventDefault();
   });
   carButton.addEventListener('click', () => {
-    fillCarList(carDialog.querySelector('[data-field="car-list"]'), cars, car?.key);
+    const carList = carDialog.querySelector('[data-field="car-list"]');
+    fillCarList(carList, cars, car?.key);
+    // bindDialogs ya ha abierto el diálogo: el foco, después de rellenar la lista.
+    carList.querySelector('input:checked')?.focus();
     carDialog.querySelector('[data-field="car-note"]').textContent = autosaver && !autosaveProblem
       ? 'Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.'
       : 'No hay autoguardado: cambiar de coche descarta el diseño actual. Guarda antes el proyecto.';
@@ -1156,6 +1242,11 @@ function bindUi() {
     const entry = cars.find((item) => item.key === checked?.value);
     carDialog.close();
     if (entry && entry.key !== car?.key) changeCar(entry);
+  });
+  carDialog.querySelector('[data-field="car-list"]').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || !event.target.matches('input')) return;
+    event.preventDefault();
+    carDialog.querySelector('[data-car-action]').click();
   });
 
   window.addEventListener('error', (event) => fail(`Fallo inesperado: ${event.message}`));

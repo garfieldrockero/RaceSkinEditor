@@ -331,6 +331,19 @@ test('guide-slots: slotRotation gira el de arriba de una pareja reflejada', () =
   assertEqual(slotRotation(upper, slots, null), 0);
 });
 
+test('guide-slots: el hueco que cruza el eje de simetría gira 90 grados', () => {
+  const nose = { x: 732, y: 1356, w: 144, h: 184 }; // Formula Vee: centrado en el eje
+  const upper = { x: 1704, y: 940, w: 184, h: 144 };
+  const lower = { x: 1704, y: 1812, w: 184, h: 144 };
+  const slots = [upper, nose, lower];
+  assertEqual(slotRotation(nose, slots, 1448), 90);
+  assertEqual(slotRotation(nose, slots, 1440), 90); // cruza el eje aunque no esté centrado
+  assertEqual(slotRotation(nose, slots, 1460), 90);
+  assertEqual(slotRotation(upper, slots, 1448), 180);
+  assertEqual(slotRotation(lower, slots, 1448), 0);
+  assertEqual(slotRotation(nose, slots, null), 0);
+});
+
 test('align: centerPatch centra la caja, no el anclaje', () => {
   const rect = rectAt(100, 200, 400, 300);
   const boxOf = (layer) => layerBox(layer, { measureText, assets: new Map() });
