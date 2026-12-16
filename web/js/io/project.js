@@ -255,7 +255,7 @@ export async function unpackProject(buffer) {
   const files = await readZip(buffer, {
     maxEntries: MAX_ASSETS + 8,
     maxEntryBytes: MAX_ASSET_BYTES,
-    maxTotalBytes: 1024 * 1024 * 1024,
+    maxTotalBytes: 256 * 1024 * 1024, // r-parsers-2 N2: proyecto razonable, muy por debajo de la RAM
     entryLimit: (name) => {
       if (name === 'project.json') return MAX_PROJECT_JSON;
       if (/^assets\/[a-z0-9_-]{1,32}\.png$/.test(name)) return MAX_ASSET_BYTES;
