@@ -23,8 +23,10 @@ const MAX_PROPS_DEPTH = 4;
 const MAX_PROPS_KEYS = 64;
 const MAX_PROPS_ARRAY = 256;
 const MAX_PROJECT_JSON = 4 * 1024 * 1024;
-const MAX_ASSET_BYTES = 256 * 1024 * 1024;
+const MAX_ASSET_BYTES = 80 * 1024 * 1024;
 const MAX_ASSET_SIDE = 4096;
+// Suma de píxeles de todos los recursos: decodificados ocupan 4 bytes cada uno (unos 256 MiB).
+const MAX_ASSET_PIXELS = 64 * 1024 * 1024;
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 /** type -> validateProps(props, ctx) ; ctx = { assets: Set<string> } */
@@ -121,6 +123,9 @@ function validateLayer(layer, where, ctx, seenIds) {
   if (typeof layer.blend !== 'string' || !BLEND_SET.has(layer.blend)) {
     fail(`${where}.blend no es un modo de fusión válido.`);
   }
+  if (layer.mirror !== undefined && typeof layer.mirror !== 'boolean') {
+    fail(`${where}.mirror debe ser verdadero o falso.`);
+  }
   if (!isPlainObject(layer.props)) fail(`${where}.props debe ser un objeto.`);
   let props = cleanJson(layer.props, 0, `${where}.props`);
   let returned;
@@ -134,7 +139,10 @@ function validateLayer(layer, where, ctx, seenIds) {
     if (!isPlainObject(returned)) fail(`${where}: propiedades no válidas para el tipo «${type}».`);
     props = returned;
   }
-  return { id, type, name, visible: layer.visible, locked: layer.locked, opacity: layer.opacity, blend: layer.blend, props };
+  return {
+    id, type, name, visible: layer.visible, locked: layer.locked, opacity: layer.opacity, blend: layer.blend,
+    mirror: layer.mirror === true, props,
+  };
 }
 
 /**
@@ -199,6 +207,19 @@ export function checkPngHeader(bytes, label = 'imagen') {
   if (w < 1 || h < 1 || w > MAX_ASSET_SIDE || h > MAX_ASSET_SIDE) {
     throw new IoError('project_asset', `El recurso «${label}» mide ${w}x${h} y el máximo es ${MAX_ASSET_SIDE}x${MAX_ASSET_SIDE}.`);
   }
+  return { width: w, height: h };
+}
+
+/** Comprueba cada recurso y que entre todos no pasen de MAX_ASSET_PIXELS, sin decodificar ninguno. */
+function checkAssets(assets) {
+  let pixels = 0;
+  for (const [id, bytes] of assets) {
+    const { width, height } = checkPngHeader(bytes, id);
+    pixels += width * height;
+    if (pixels > MAX_ASSET_PIXELS) {
+      throw new IoError('project_asset', 'Las imágenes del proyecto suman más de 64 megapíxeles.');
+    }
+  }
 }
 
 /**
@@ -219,9 +240,10 @@ export async function packProject(project, assets) {
   for (const id of declared) {
     const bytes = assets.get(id);
     if (bytes === undefined) throw new IoError('project_missing', `Falta el recurso «${id}» del proyecto.`);
-    checkPngHeader(bytes, id);
     entries.push({ name: `assets/${id}.png`, data: bytes });
   }
+  // Mismo tope que al abrir: no se guarda un proyecto que luego no se pueda leer.
+  checkAssets(assets);
   return encodeZip(entries);
 }
 
@@ -253,8 +275,8 @@ export async function unpackProject(buffer) {
   for (const id of Object.keys(project.assets)) {
     const bytes = files.get(`assets/${id}.png`);
     if (bytes === undefined) throw new IoError('project_missing', `Falta el recurso «${id}» del proyecto.`);
-    checkPngHeader(bytes, id);
     assets.set(id, bytes);
   }
+  checkAssets(assets);
   return { project, assets };
 }

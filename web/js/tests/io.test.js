@@ -137,8 +137,8 @@ function makeProject() {
     car: 'mx52016',
     size: 2048,
     layers: [
-      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', props: { color: '#c00000' } },
-      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', props: { asset: 'a1', x: 10, y: 20 } },
+      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, props: { color: '#c00000' } },
+      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, props: { asset: 'a1', x: 10, y: 20 } },
     ],
     spec: { layers: [] },
     assets: { a1: { mime: 'image/png', name: 'logo.png' } },
@@ -573,6 +573,66 @@ test('proyecto: desempaquetar un ZIP que no es un proyecto', async () => {
     { name: 'project.json', data: json }, { name: 'assets/a1.png', data: Uint8Array.from([1, 2, 3]) },
   ])), 'project_asset');
   await assertRejects(() => unpackProject(new Uint8Array(50)), 'zip_not_zip');
+});
+
+test('proyecto: conserva mirror en la ida y vuelta (false si falta)', async () => {
+  const p = makeProject();
+  p.layers[0].mirror = true;
+  assertDeepEqual(validateProject(p).layers.map((l) => l.mirror), [true, false]);
+  const { project } = await unpackProject(await packProject(p, new Map([['a1', pngBytes()]])));
+  assertDeepEqual(project.layers.map((l) => l.mirror), [true, false]);
+  invalid((bad) => { bad.layers[0].mirror = 'si'; });
+});
+
+test('zip: una bomba se corta sin haber entregado toda la entrada al descompresor', async () => {
+  // Datos poco compresibles al principio: la entrada comprimida ocupa mucho más de una porción.
+  const rnd = lcg(7);
+  const plain = new Uint8Array(2 * 1024 * 1024);
+  for (let i = 0; i < 1024 * 1024; i++) plain[i] = rnd();
+  const data = await deflateRaw(plain);
+  const zip = craftZip([{ name: 'a.bin', data, method: 8, usize: 1000, plain }]);
+
+  const Native = globalThis.DecompressionStream;
+  let fed = 0;
+  let largest = 0;
+  globalThis.DecompressionStream = class {
+    constructor(format) {
+      const counter = new TransformStream({
+        transform(chunk, controller) {
+          fed += chunk.length;
+          largest = Math.max(largest, chunk.length);
+          controller.enqueue(chunk);
+        },
+      });
+      this.writable = counter.writable;
+      this.readable = counter.readable.pipeThrough(new Native(format));
+    }
+  };
+  try {
+    await assertRejects(() => readZip(zip), 'zip_limit');
+  } finally {
+    globalThis.DecompressionStream = Native;
+  }
+  assert(largest > 0 && largest <= 65536, `porción de ${largest} bytes`);
+  assert(fed < data.length / 2, `se entregaron ${fed} de ${data.length} bytes`);
+});
+
+test('proyecto: tope de píxeles sumando todos los recursos', async () => {
+  const project = makeProject();
+  const assets = new Map();
+  for (let i = 1; i <= 5; i++) {
+    project.assets[`a${i}`] = { mime: 'image/png', name: `${i}.png` };
+    assets.set(`a${i}`, pngBytes(4096, 4096));
+  }
+  await assertRejects(() => packProject(project, assets), 'project_asset');
+  const entries = [{ name: 'project.json', data: bytesOf(JSON.stringify(project)) }];
+  for (const [id, data] of assets) entries.push({ name: `assets/${id}.png`, data });
+  await assertRejects(() => unpackProject(encodeZip(entries)), 'project_asset');
+  // Cuatro de 4096x4096 son justo 64 megapíxeles.
+  delete project.assets.a5;
+  assets.delete('a5');
+  const { assets: loaded } = await unpackProject(await packProject(project, assets));
+  assertEqual(loaded.size, 4);
 });
 
 test('proyecto: cabecera PNG', () => {

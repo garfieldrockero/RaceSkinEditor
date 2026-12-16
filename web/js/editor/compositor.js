@@ -1,0 +1,299 @@
+// Compone las capas visibles sobre un canvas 2D de size x size (textura del visor y origen del TGA).
+//
+// getTemplateImage(file) recibe la ruta tal como aparece en manifest.files ("spec_base.png",
+// "patterns/005.png") y devuelve la imagen ya cargada, o null si todavía no está: la capa se salta con un
+// aviso y quien cargue la imagen debe pedir otro render.
+
+import { BLEND_MODES } from '../io/project.js';
+import { FONT_CSS, SPEC_BASE_FILE, patternFile, validateLayerProps } from './layers.js';
+
+const BLEND_SET = new Set(BLEND_MODES);
+const RECOLORED_CACHE = 4; // cada entrada de 2048x2048 son 16 MiB
+const SOURCE_CACHE = 2;
+const DEG = Math.PI / 180;
+
+function parseColor(hex) {
+  return [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+}
+
+/**
+ * Recolorea en el propio array los píxeles RGBA de una máscara de patrón. La parte gris de cada píxel
+ * (min de R, G, B: logos y sombras) se conserva; el resto se reparte entre c1 (R), c2 (G) y c3 (B),
+ * normalizando si las tres partes suman más de 255. El alfa no cambia.
+ * Con colors = rojo, verde y azul puros el resultado es la máscara original.
+ * @param {Uint8ClampedArray} data
+ * @param {string[]} colors tres colores #rrggbb
+ */
+export function recolorPixels(data, colors) {
+  const [c1, c2, c3] = colors.map(parseColor);
+  for (let i = 0; i < data.length; i += 4) {
+    const grey = Math.min(data[i], data[i + 1], data[i + 2]);
+    const r = data[i] - grey;
+    const g = data[i + 1] - grey;
+    const b = data[i + 2] - grey;
+    const sum = r + g + b;
+    if (sum === 0) continue;
+    // Peso total de color que cabe junto al gris sin pasarse.
+    const div = sum > 255 ? sum : 255;
+    data[i] = grey + (c1[0] * r + c2[0] * g + c3[0] * b) / div;
+    data[i + 1] = grey + (c1[1] * r + c2[1] * g + c3[1] * b) / div;
+    data[i + 2] = grey + (c1[2] * r + c2[2] * g + c3[2] * b) / div;
+  }
+}
+
+function newCanvas(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  return canvas;
+}
+
+function mod(n, m) {
+  return ((n % m) + m) % m;
+}
+
+export function createCompositor({ size, getTemplateImage }) {
+  if (!Number.isInteger(size) || size < 1 || size > 4096) throw new TypeError('Tamaño de lienzo no válido.');
+  const canvas = newCanvas(size);
+  const ctx = canvas.getContext('2d');
+  let version = 0;
+  let scratch = null; // para capas que necesitan varios trazos
+  const sources = []; // { image, data: ImageData }
+  const recolored = []; // { image, key, canvas }
+  // Composición de las primeras capas, las que no cambiaron entre los dos últimos renders.
+  let below = null; // { canvas, parts, warnings }
+  let lastParts = [];
+
+  function templateImage(file) {
+    const image = getTemplateImage?.(file);
+    if (!image) throw new Error(`Falta la imagen de la plantilla «${file}».`);
+    return image;
+  }
+
+  function sourcePixels(image) {
+    let entry = sources.find((e) => e.image === image);
+    if (!entry) {
+      const tmp = newCanvas(size);
+      const tctx = tmp.getContext('2d', { willReadFrequently: true });
+      tctx.drawImage(image, 0, 0, size, size);
+      entry = { image, data: tctx.getImageData(0, 0, size, size) };
+      sources.unshift(entry);
+      sources.length = Math.min(sources.length, SOURCE_CACHE);
+    }
+    return entry.data;
+  }
+
+  function recoloredPattern(image, colors) {
+    const key = colors.join(',').toLowerCase();
+    const at = recolored.findIndex((e) => e.image === image && e.key === key);
+    if (at >= 0) {
+      const [hit] = recolored.splice(at, 1);
+      recolored.unshift(hit);
+      return hit.canvas;
+    }
+    const source = sourcePixels(image);
+    const pixels = new ImageData(new Uint8ClampedArray(source.data), size, size);
+    recolorPixels(pixels.data, colors);
+    const out = recolored.length >= RECOLORED_CACHE ? recolored.pop().canvas : newCanvas(size);
+    out.getContext('2d').putImageData(pixels, 0, 0);
+    recolored.unshift({ image, key, canvas: out });
+    return out;
+  }
+
+  function asset(doc, id) {
+    const image = doc.assets.get(id)?.image;
+    if (!image) throw new Error(`Falta el recurso «${id}».`);
+    return image;
+  }
+
+  function rotateAbout(c, x, y, degrees) {
+    c.translate(x, y);
+    c.rotate(degrees * DEG);
+    c.translate(-x, -y);
+  }
+
+  function drawStripes(props) {
+    scratch ??= newCanvas(size);
+    const s = scratch.getContext('2d');
+    s.setTransform(1, 0, 0, 1, 0, 0);
+    s.clearRect(0, 0, size, size);
+    const half = size / 2;
+    const reach = half * Math.SQRT2;
+    const period = props.width + props.gap;
+    const start = props.offset - half; // posición de la franja 0 respecto al centro
+    const first = Math.floor((-reach - start - props.width) / period);
+    const last = Math.ceil((reach - start) / period);
+    s.translate(half, half);
+    s.rotate(props.angle * DEG);
+    const count = props.colors.length;
+    for (let c = 0; c < count; c++) {
+      s.beginPath();
+      for (let k = first + mod(c - first, count); k <= last; k += count) {
+        s.rect(start + k * period, -reach, props.width, reach * 2);
+      }
+      s.fillStyle = props.colors[c];
+      s.fill();
+    }
+    return scratch;
+  }
+
+  const painters = new Map([
+    ['fill', (p) => {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(0, 0, size, size);
+    }],
+    ['rect', (p) => {
+      rotateAbout(ctx, p.x + p.w / 2, p.y + p.h / 2, p.rotation);
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, Math.min(p.radius, p.w / 2, p.h / 2));
+      ctx.fillStyle = p.color;
+      ctx.fill();
+    }],
+    ['ellipse', (p) => {
+      ctx.beginPath();
+      ctx.ellipse(p.cx, p.cy, p.rx, p.ry, p.rotation * DEG, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.fill();
+    }],
+    ['stripes', (p) => {
+      ctx.drawImage(drawStripes(p), 0, 0);
+    }],
+    ['gradient', (p) => {
+      const gradient = ctx.createLinearGradient(p.x0, p.y0, p.x1, p.y1);
+      for (const stop of p.stops) gradient.addColorStop(stop.offset, stop.color);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, size, size);
+    }],
+    ['text', (p) => {
+      rotateAbout(ctx, p.x, p.y, p.rotation);
+      ctx.font = `${p.weight} ${p.size}px ${FONT_CSS.get(p.font)}`;
+      ctx.textAlign = p.align;
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    }],
+    ['image', (p, doc) => {
+      const image = asset(doc, p.asset);
+      const x = p.x ?? 0;
+      const y = p.y ?? 0;
+      const w = p.w ?? image.width;
+      const h = p.h ?? image.height;
+      rotateAbout(ctx, x + w / 2, y + h / 2, p.rotation ?? 0);
+      ctx.drawImage(image, x, y, w, h);
+    }],
+    ['pattern', (p) => {
+      ctx.drawImage(recoloredPattern(templateImage(patternFile(p.index)), p.colors), 0, 0);
+    }],
+    ['raster', (p, doc) => {
+      ctx.drawImage(asset(doc, p.asset), 0, 0, size, size);
+    }],
+  ]);
+
+  function drawLayer(layer, doc) {
+    if (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1) {
+      throw new Error('Opacidad no válida.');
+    }
+    if (!BLEND_SET.has(layer.blend)) throw new Error('Modo de fusión no válido.');
+    validateLayerProps(layer.type, layer.props, doc.assets);
+    ctx.save();
+    try {
+      ctx.globalAlpha = layer.opacity;
+      ctx.globalCompositeOperation = layer.blend;
+      painters.get(layer.type)(layer.props, doc);
+    } finally {
+      ctx.restore();
+    }
+  }
+
+  /** Imagen externa de la que depende una capa: si cambia, hay que redibujarla. */
+  function dependency(layer, doc) {
+    try {
+      if (layer.type === 'pattern') return getTemplateImage?.(patternFile(layer.props.index)) ?? null;
+      return doc.assets.get(layer.props.asset)?.image ?? null;
+    } catch (_e) {
+      return null; // capa mal formada: drawLayer dará el aviso
+    }
+  }
+
+  function commonPrefix(a, b) {
+    let n = 0;
+    while (n < a.length && n < b.length && a[n][0] === b[n][0] && a[n][1] === b[n][1]) n++;
+    return n;
+  }
+
+  function copyInto(context, source) {
+    context.save();
+    context.globalCompositeOperation = 'copy';
+    context.drawImage(source, 0, 0);
+    context.restore();
+  }
+
+  /**
+   * Dibuja `target` (por defecto state.target). Devuelve los avisos [{ id, message }] de las capas
+   * saltadas y los deja también en state.warnings (id null: problema de la plantilla o del documento).
+   *
+   * Lo que no cambia se reutiliza comparando identidades: capa, recurso e imagen de plantilla. Quien
+   * modifique una imagen ya usada (pinceladas) debe darle un id de recurso nuevo.
+   */
+  function render(state, target = state?.target) {
+    const warnings = [];
+    const warn = (id, error) => warnings.push({ id, message: error?.message ?? String(error) });
+    const doc = state?.doc;
+    const layers = target === 'spec' ? doc?.spec?.layers : doc?.layers;
+    const visible = Array.isArray(layers) ? layers.filter((layer) => layer?.visible) : [];
+
+    // parts[0] es el fondo; parts[i + 1], la capa visible i.
+    const base = target === 'spec' ? (getTemplateImage?.(SPEC_BASE_FILE) ?? null) : null;
+    const parts = [[target, base], ...visible.map((layer) => [layer, dependency(layer, doc)])];
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    let done = 0; // partes ya presentes en el lienzo
+    if (below && commonPrefix(below.parts, parts) === below.parts.length) {
+      copyInto(ctx, below.canvas);
+      done = below.parts.length;
+      warnings.push(...below.warnings);
+    } else {
+      ctx.clearRect(0, 0, size, size);
+    }
+    const stable = commonPrefix(lastParts, parts);
+
+    for (let i = done; i < parts.length; i++) {
+      if (i === 0) {
+        if (target === 'spec') {
+          try {
+            ctx.drawImage(templateImage(SPEC_BASE_FILE), 0, 0, size, size);
+          } catch (e) {
+            warn(null, e);
+          }
+        }
+      } else {
+        const layer = visible[i - 1];
+        try {
+          drawLayer(layer, doc);
+        } catch (e) {
+          warn(layer.id ?? null, e);
+        }
+      }
+      // Guardar una sola capa no ahorra nada: a partir de dos partes.
+      if (i + 1 === stable && stable >= 2) {
+        const snapshot = below?.canvas ?? newCanvas(size);
+        copyInto(snapshot.getContext('2d'), canvas);
+        below = { canvas: snapshot, parts: parts.slice(0, stable), warnings: warnings.slice() };
+      }
+    }
+    lastParts = parts;
+
+    if (!Array.isArray(layers)) warn(null, new Error('El documento no tiene capas.'));
+    version++;
+    if (state && !Object.isFrozen(state)) state.warnings = warnings;
+    return warnings;
+  }
+
+  return {
+    canvas,
+    render,
+    get version() {
+      return version;
+    },
+  };
+}

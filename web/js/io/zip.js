@@ -163,12 +163,19 @@ async function inflateRaw(compressed, expected, name) {
     throw new IoError('zip_unsupported', 'Este navegador no puede descomprimir ZIP con deflate.');
   }
   if (expected === 0 && compressed.length === 0) return new Uint8Array(0);
+  // La entrada se da en porciones y solo cuando se piden: así el tope de abajo corta una bomba ZIP antes
+  // de que el navegador haya materializado toda la salida.
+  let off = 0;
   const source = new ReadableStream({
-    start(controller) {
-      controller.enqueue(compressed);
-      controller.close();
+    pull(controller) {
+      if (off >= compressed.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(compressed.subarray(off, off + 65536));
+      off += 65536;
     },
-  });
+  }, { highWaterMark: 0 });
   const reader = source.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
   const chunks = [];
   let total = 0;

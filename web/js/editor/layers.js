@@ -1,0 +1,180 @@
+// Tipos de capa: validadores de `props`, fuentes disponibles y nombres de ficheros de la plantilla.
+// Al importar este módulo los validadores quedan registrados en io/project.js (registerLayerType).
+//
+// Convenciones de `props`:
+//   - coordenadas y tamaños en píxeles de la plantilla; ángulos y `rotation` en grados (sentido horario);
+//   - rect: (x, y) es la esquina superior izquierda y gira sobre su centro; ellipse gira sobre (cx, cy);
+//   - image: (x, y, w, h) como rect; si faltan, 0, 0 y el tamaño natural de la imagen;
+//   - text: (x, y) es el punto de anclaje (centro vertical; `align` decide el horizontal) y gira sobre él;
+//   - stripes: con angle 0 las franjas son verticales y la primera empieza en x = offset; el giro es sobre
+//     el centro de la plantilla.
+
+import { registerLayerType } from '../io/project.js';
+import { IoError } from '../io/errors.js';
+
+/** Fuentes del sistema admitidas en capas de texto. `id` es lo que se guarda en props.font. */
+export const FONTS = Object.freeze([
+  ['system-ui', 'system-ui, sans-serif'],
+  ['sans-serif', 'sans-serif'],
+  ['serif', 'serif'],
+  ['monospace', 'monospace'],
+  ['Arial', 'Arial, sans-serif'],
+  ['Arial Black', '"Arial Black", sans-serif'],
+  ['Impact', 'Impact, sans-serif'],
+  ['Verdana', 'Verdana, sans-serif'],
+  ['Georgia', 'Georgia, serif'],
+  ['Courier New', '"Courier New", monospace'],
+  ['Segoe UI', '"Segoe UI", sans-serif'],
+  ['DejaVu Sans', '"DejaVu Sans", sans-serif'],
+  ['Liberation Sans', '"Liberation Sans", sans-serif'],
+  ['Noto Sans', '"Noto Sans", sans-serif'],
+].map(([id, css]) => Object.freeze({ id, css })));
+
+export const FONT_CSS = new Map(FONTS.map((f) => [f.id, f.css]));
+
+export const LAYER_TYPE_NAMES = new Map([
+  ['fill', 'Relleno'],
+  ['rect', 'Rectángulo'],
+  ['ellipse', 'Elipse'],
+  ['stripes', 'Franjas'],
+  ['gradient', 'Degradado'],
+  ['text', 'Texto'],
+  ['image', 'Imagen'],
+  ['pattern', 'Patrón'],
+  ['raster', 'Pintura a mano'],
+]);
+
+/** Rutas tal como aparecen en `manifest.files`; son los nombres que recibe getTemplateImage. */
+export const SPEC_BASE_FILE = 'spec_base.png';
+
+export function patternFile(index) {
+  return `patterns/${String(index).padStart(3, '0')}.png`;
+}
+
+const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
+const MAX_COORD = 1e6;
+
+function fail(message) {
+  throw new IoError('project_invalid', `Proyecto no válido: ${message}`);
+}
+
+function num(props, key, min = -MAX_COORD, max = MAX_COORD) {
+  const v = props[key];
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) {
+    fail(`«${key}» debe ser un número entre ${min} y ${max}.`);
+  }
+}
+
+function optionalNum(props, key, min, max) {
+  if (props[key] !== undefined) num(props, key, min, max);
+}
+
+function color(v) {
+  if (typeof v !== 'string' || !COLOR_RE.test(v)) fail('un color debe ser #rrggbb o #rrggbbaa.');
+}
+
+function colorList(v, min, max) {
+  if (!Array.isArray(v) || v.length < min || v.length > max) {
+    fail(min === max ? `se necesitan ${min} colores.` : `se necesitan entre ${min} y ${max} colores.`);
+  }
+  v.forEach(color);
+}
+
+function assetRef(props, ctx) {
+  if (typeof props.asset !== 'string' || !ctx.assets.has(props.asset)) {
+    fail('una capa apunta a un recurso que no existe en el proyecto.');
+  }
+}
+
+const VALIDATORS = new Map([
+  ['fill', (p) => {
+    color(p.color);
+  }],
+  ['rect', (p) => {
+    num(p, 'x');
+    num(p, 'y');
+    num(p, 'w', 0);
+    num(p, 'h', 0);
+    num(p, 'rotation');
+    num(p, 'radius', 0);
+    color(p.color);
+  }],
+  ['ellipse', (p) => {
+    num(p, 'cx');
+    num(p, 'cy');
+    num(p, 'rx', 0);
+    num(p, 'ry', 0);
+    num(p, 'rotation');
+    color(p.color);
+  }],
+  ['stripes', (p) => {
+    num(p, 'angle');
+    // width >= 1 limita el número de franjas que hay que dibujar.
+    num(p, 'width', 1);
+    num(p, 'gap', 0);
+    num(p, 'offset');
+    colorList(p.colors, 1, 4);
+  }],
+  ['gradient', (p) => {
+    num(p, 'x0');
+    num(p, 'y0');
+    num(p, 'x1');
+    num(p, 'y1');
+    if (!Array.isArray(p.stops) || p.stops.length < 2 || p.stops.length > 8) {
+      fail('un degradado necesita entre 2 y 8 paradas.');
+    }
+    for (const stop of p.stops) {
+      if (stop === null || typeof stop !== 'object') fail('parada de degradado no válida.');
+      num(stop, 'offset', 0, 1);
+      color(stop.color);
+    }
+  }],
+  ['text', (p) => {
+    if (typeof p.text !== 'string' || p.text.length > 200) fail('el texto admite hasta 200 caracteres.');
+    if (!FONT_CSS.has(p.font)) fail('la fuente no está en la lista admitida.');
+    num(p, 'size', 1, 4096);
+    num(p, 'weight', 1, 1000);
+    num(p, 'x');
+    num(p, 'y');
+    num(p, 'rotation');
+    color(p.color);
+    if (p.align !== 'left' && p.align !== 'center' && p.align !== 'right') {
+      fail('la alineación debe ser left, center o right.');
+    }
+  }],
+  ['image', (p, ctx) => {
+    assetRef(p, ctx);
+    optionalNum(p, 'x');
+    optionalNum(p, 'y');
+    optionalNum(p, 'w', 0);
+    optionalNum(p, 'h', 0);
+    optionalNum(p, 'rotation');
+  }],
+  ['pattern', (p) => {
+    if (!Number.isInteger(p.index) || p.index < 0 || p.index > 999) fail('número de patrón no válido.');
+    colorList(p.colors, 3, 3);
+  }],
+  ['raster', (p, ctx) => {
+    assetRef(p, ctx);
+  }],
+]);
+
+for (const [type, validator] of VALIDATORS) {
+  // El envoltorio evita que el valor devuelto sustituya a las props saneadas.
+  registerLayerType(type, (props, ctx) => {
+    validator(props, ctx);
+  });
+}
+
+/**
+ * Valida las props de un tipo de capa. Lanza IoError('project_invalid').
+ * @param {string} type
+ * @param {object} props
+ * @param {{has(id: string): boolean}} assets ids de recursos disponibles (sirve un Map o un Set)
+ */
+export function validateLayerProps(type, props, assets) {
+  const validator = VALIDATORS.get(type);
+  if (validator === undefined) fail(`tipo de capa desconocido «${type}».`);
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) fail('props debe ser un objeto.');
+  validator(props, { assets });
+}
