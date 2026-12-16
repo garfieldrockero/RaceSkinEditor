@@ -1,5 +1,5 @@
 // Panel de acabados del spec map: colores predefinidos y canales avanzados (metal, rugosidad, barniz).
-import { h } from './dom.js';
+import { h, icon } from './dom.js';
 import { rangeNumber } from './range-number.js';
 
 function normalizeHex(value) {
@@ -18,8 +18,8 @@ export function createFinishPanel(container, { finishes, onFinish, onChannels, o
   const entries = [];
   const listEl = h('div', { class: 'finish-list', role: 'group', 'aria-label': 'Acabados' });
   for (const finish of list) {
-    const swatch = h('span', { class: 'finish-swatch', 'aria-hidden': 'true' });
-    if (typeof finish?.color === 'string') swatch.style.setProperty('--swatch', finish.color);
+    // La muestra imita el aspecto en gris: el color del mapa no dice nada a quien pinta.
+    const swatch = h('span', { class: 'finish-swatch', 'aria-hidden': 'true', data: { swatch: String(finish?.id) } });
     const button = h('button', {
       type: 'button',
       class: 'btn finish-btn',
@@ -46,8 +46,10 @@ export function createFinishPanel(container, { finishes, onFinish, onChannels, o
   }));
 
   const details = h('details', { class: 'finish-advanced' },
-    h('summary', { text: 'Avanzado' }),
-    h('div', { class: 'finish-advanced-body' }, ...ranges.map((range) => range.element)));
+    h('summary', {}, icon('chevron-down'), h('span', { text: 'Avanzado' })),
+    h('div', { class: 'finish-advanced-body' },
+      h('p', { class: 'hint', text: 'En el mapa, el rojo es el metal, el verde la rugosidad y el azul el barniz.' }),
+      ...ranges.map((range) => range.element)));
 
   if (container.classList) container.classList.add('finish-panel');
   container.replaceChildren(listEl, details);

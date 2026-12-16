@@ -31,14 +31,14 @@ import { setText, token } from './ui/dom.js';
 import { createAlerts } from './ui/alerts.js';
 import { rangeNumber } from './ui/range-number.js';
 import { createSideTabs } from './ui/side-tabs.js';
-import { createDesignTab } from './ui/design-tab.js';
+import { createDesignTab, designName, isAutoDesignName } from './ui/design-tab.js';
 import { createCoverageView } from './ui/coverage-view.js';
 import { createFinishActions } from './ui/finish-actions.js';
 import { FINISHES, finishIdFor } from './editor/finishes.js';
 import { layerBox } from './editor/hittest.js';
 import { centerPatch } from './editor/align.js';
 import { createPlacement } from './ui/placement.js';
-import { createInsert, isTyping } from './ui/insert.js';
+import { createInsert, isTyping, halfTurn, turnPatch } from './ui/insert.js';
 import { createNumberDialog } from './ui/number-dialog.js';
 import { bindOrbitKeys } from './ui/viewport.js';
 
@@ -47,6 +47,7 @@ const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
 // Colores de las capas nuevas en el mapa de acabado (spec): mate, cromo y brillo.
 const SPEC_COLORS = ['matte', 'chrome', 'gloss'].map((id) => FINISHES.find((finish) => finish.id === id).color);
 const ADDABLE = ['fill', 'rect', 'ellipse', 'stripes', 'gradient', 'text', 'pattern', 'image'];
+const TYPE_NAMES = new Map([...LAYER_TYPE_NAMES, ['pattern', 'Diseño oficial']]);
 const DEFAULT_NAME = 'Diseño sin título';
 const OLD_DEFAULT_NAME = 'Livery sin título'; // nombre por defecto de versiones anteriores, ya recordado
 const MAX_TGA_BYTES = 4096 * 4096 * 4 + 1024;
@@ -220,14 +221,15 @@ function addLayer(type) {
     return;
   }
   const layer = { type, props: defaultProps(type, car.paintSize, layerColors()) };
+  if (type === 'pattern') layer.name = designName(template.patterns, layer.props.index);
   tabs.show('layers');
-  if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${LAYER_TYPE_NAMES.get(type)}`);
+  if (dispatch({ type: 'addLayer', layer })) say(`Capa añadida: ${TYPE_NAMES.get(type)}`);
 }
 
 // Añade `image` como capa de imagen del mapa activo. `mode` 'base' sustituye la capa de abajo y la
 // estira a toda la plantilla. Con `at` (colocada a mano) va centrada ahí y es más pequeña.
 // Devuelve el nombre; lanza si no se puede.
-function placeImage(image, fileName, mode = 'layer', at = null) {
+function placeImage(image, fileName, mode = 'layer', at = null, rotation = 0) {
   const { doc } = store.getState();
   let pixels = image.width * image.height;
   for (const asset of doc.assets.values()) pixels += asset.image.width * asset.image.height;
@@ -252,7 +254,7 @@ function placeImage(image, fileName, mode = 'layer', at = null) {
   const w = full ? size : Math.round(image.width * scale);
   const h = full ? size : Math.round(image.height * scale);
   const centre = full || !at ? { x: size / 2, y: size / 2 } : at;
-  const props = { asset: id, x: Math.round(centre.x - w / 2), y: Math.round(centre.y - h / 2), w, h, rotation: 0 };
+  const props = { asset: id, x: Math.round(centre.x - w / 2), y: Math.round(centre.y - h / 2), w, h, rotation: full ? 0 : rotation };
   // Quitar la base y poner la nueva es un solo paso de deshacer.
   const coalesce = `import-${id}`;
   // El recurso, antes: si no cabe, la base sigue en su sitio.
@@ -406,6 +408,11 @@ const propsPanel = createPropsPanel(propsBody, {
   patch: (id, patch, gesture) => dispatch({ type: 'updateLayer', id, patch, coalesce: gesture }),
   fonts: FONTS.map((font) => font.id),
   getPatterns: () => template?.patterns ?? [],
+  patternName: (layer, index) => (isAutoDesignName(layer.name) ? designName(template.patterns, index) : layer.name),
+  flip: (layer) => {
+    const props = turnPatch(layer, halfTurn(layer.props.rotation ?? 0), { measureText, assets: store.getState().doc.assets });
+    if (dispatch({ type: 'updateLayer', id: layer.id, patch: { props } })) say(`Girada 180°: ${layer.name}`);
+  },
   position: {
     place: (layer) => insert.move(layer),
     center: (layer, axis) => {
@@ -472,7 +479,7 @@ function renderPanels() {
     locked: layer.locked,
     selected: layer.id === state.selectedId,
     swatch: swatchOf(layer),
-    meta: `${LAYER_TYPE_NAMES.get(layer.type) ?? layer.type}, ${Math.round(layer.opacity * 100)} %`,
+    meta: `${TYPE_NAMES.get(layer.type) ?? layer.type}, ${Math.round(layer.opacity * 100)} %`,
   })), {
     onSelect: (id) => dispatch({ type: 'select', id }),
     onToggleVisible: (id) => toggle(id, 'visible'),
@@ -618,7 +625,7 @@ const view2d = createView2D(canvas2d, {
   getScene: () => {
     if (!car || !compositors || !store) return null;
     const overlays = [];
-    const hatch = coverage.overlay();
+    const hatch = coverage.overlay(placement.active());
     if (hatch) overlays.push({ image: hatch, alpha: 1 });
     for (const guide of GUIDES) {
       const file = template.fileOf(guide.id);
@@ -656,7 +663,8 @@ const insert = createInsert({
     if (toolId !== 'select') setTool('select');
   },
   dispatch,
-  placeImage: (image, name, at) => placeImage(image, name, 'layer', at),
+  placeImage: (image, name, at, rotation) => placeImage(image, name, 'layer', at, rotation),
+  covered: (x, y) => coverage.covers(x, y, car.paintSize),
   color: () => layerColors()[1],
   layerAdded: (type) => {
     tabs.show('layers');
@@ -882,10 +890,10 @@ function showViewerError(message) {
 
 function defaultDoc(entry, patterns) {
   const doc = createEmptyDoc(entry.key, entry.paintSize);
-  const base = { id: 'l1', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over' };
+  const base = { id: 'l1', visible: true, locked: false, opacity: 1, blend: 'source-over' };
   doc.layers.push(patterns.length
-    ? { ...base, type: 'pattern', props: { index: patterns[0], colors: [...PAINT_COLORS] } }
-    : { ...base, type: 'fill', props: { color: PAINT_COLORS[0] } });
+    ? { ...base, name: designName(patterns, patterns[0]), type: 'pattern', props: { index: patterns[0], colors: [...PAINT_COLORS] } }
+    : { ...base, name: 'Base', type: 'fill', props: { color: PAINT_COLORS[0] } });
   return doc;
 }
 
@@ -1052,7 +1060,8 @@ async function onExport(kind, customerId, ownNumber) {
   if (!app.ready) throw new Error('el coche todavía se está cargando.');
   const names = exportNames(customerId, { ownNumber });
   const path = paintPath(car);
-  const where = path ?? 'la carpeta de tu coche, dentro de Documentos\\iRacing\\paint\\';
+  // Con ruta conocida no se repite en la frase: está en el cuadro de debajo.
+  const where = path ? 'la carpeta de abajo' : 'la carpeta de tu coche, dentro de Documentos\\iRacing\\paint\\';
   remember('customer', customerId);
   let message;
   let saved;
@@ -1187,7 +1196,7 @@ function bindUi() {
   bindPaint3d(pane3d, canvas3d, { getViewer: () => viewer, paint: paintTool });
   bindOrbitKeys(canvas3d, () => viewer);
   bindAddMenu(document.getElementById('add-menu'), layerButtons.get('add'),
-    ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : LAYER_TYPE_NAMES.get(type)]),
+    ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : TYPE_NAMES.get(type)]),
     addLayer);
   for (const action of ['duplicate', 'up', 'down', 'delete']) {
     layerButtons.get(action).addEventListener('click', () => layerAction(action));
@@ -1233,7 +1242,10 @@ function bindUi() {
     fillCarList(carList, cars, car?.key);
     // bindDialogs ya ha abierto el diálogo: el foco, después de rellenar la lista.
     carList.querySelector('input:checked')?.focus();
-    carDialog.querySelector('[data-field="car-note"]').textContent = autosaver && !autosaveProblem
+    const safe = Boolean(autosaver && !autosaveProblem);
+    carDialog.querySelector('.note use').setAttribute('href', `/assets/icons.svg#i-${safe ? 'info' : 'warning'}`);
+    carDialog.querySelector('.note').classList.toggle('is-warning', !safe);
+    carDialog.querySelector('[data-field="car-note"]').textContent = safe
       ? 'Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.'
       : 'No hay autoguardado: cambiar de coche descarta el diseño actual. Guarda antes el proyecto.';
   });

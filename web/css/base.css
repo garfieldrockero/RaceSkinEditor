@@ -175,7 +175,8 @@ input[type="checkbox"], input[type="radio"] { inline-size: 16px; block-size: 16p
 .option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .option-meta { color: var(--text-muted); font-size: var(--fs-xs); }
 .note { display: flex; align-items: flex-start; gap: var(--sp-2); color: var(--text-muted); font-size: var(--fs-xs); }
-.note .icon { color: var(--warn); }
+.note .icon { color: var(--text-muted); }
+.note.is-warning .icon { color: var(--warn); }
 
 /* Diálogos */
 .dialog {

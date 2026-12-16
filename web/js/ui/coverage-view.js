@@ -1,6 +1,6 @@
 // Lo que no sale en 3D: rayado sobre la plantilla, nota del visor y aviso de la capa seleccionada.
 import { rasterizeCoverage, layerVisibility3d } from '../editor/coverage.js';
-import { token } from './dom.js';
+import { h, token } from './dom.js';
 
 // Prefijo del nombre de la malla (hasta «_lod») -> nombre de la pieza.
 const PART_NAMES = new Map([
@@ -18,7 +18,9 @@ const LAYER_MESSAGES = {
   partial: 'Parte de esta capa no se ve en 3D.',
 };
 
-const HATCH_STEP = 8; // celdas de la máscara (32 px de plantilla)
+// En reposo, rayas finas que dejan ver el color; al colocar algo, velo y rayas marcadas.
+const QUIET = { hatch: '--uncovered-hatch', step: 16, width: 1 };
+const STRONG = { wash: '--uncovered-wash', hatch: '--uncovered-hatch-strong', step: 8, width: 2 };
 
 function partNames(parts) {
   const names = new Set();
@@ -34,17 +36,19 @@ function joined(list) {
 }
 
 // Canvas del tamaño de la máscara: velo y rayas donde no hay 3D, transparente donde sí.
-function hatchCanvas({ res, data }) {
+function hatchCanvas({ res, data }, { wash, hatch, step, width }) {
   const canvas = document.createElement('canvas');
   canvas.width = res;
   canvas.height = res;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = token('--uncovered-wash');
-  ctx.fillRect(0, 0, res, res);
-  ctx.strokeStyle = token('--uncovered-hatch');
-  ctx.lineWidth = 2;
+  if (wash) {
+    ctx.fillStyle = token(wash);
+    ctx.fillRect(0, 0, res, res);
+  }
+  ctx.strokeStyle = token(hatch);
+  ctx.lineWidth = width;
   ctx.beginPath();
-  for (let x = -res; x < res; x += HATCH_STEP) {
+  for (let x = -res; x < res; x += step) {
     ctx.moveTo(x, res);
     ctx.lineTo(x + res, 0);
   }
@@ -62,11 +66,11 @@ function hatchCanvas({ res, data }) {
 }
 
 // createCoverageView({ note, toggle, warning, redraw() })
-//   -> { load(viewer, entry) -> {fraction, ms} | null, clear(), overlay() -> canvas|null,
-//        warn(layer|null, options) }
+//   -> { load(viewer, entry) -> {fraction, ms} | null, clear(), overlay(placing) -> canvas|null,
+//        covers(x, y, size) -> bool, warn(layer|null, options) }
 export function createCoverageView({ note, toggle, warning, redraw }) {
   let mask = null;
-  let hatch = null;
+  let hatch = null; // { quiet, strong }
   let shown = true;
 
   toggle.addEventListener('click', () => {
@@ -97,13 +101,15 @@ export function createCoverageView({ note, toggle, warning, redraw }) {
     const start = performance.now();
     mask = rasterizeCoverage(triangles);
     const ms = performance.now() - start;
-    hatch = hatchCanvas(mask);
+    hatch = { quiet: hatchCanvas(mask, QUIET), strong: hatchCanvas(mask, STRONG) };
     toggle.disabled = false;
     let covered = 0;
     for (const cell of mask.data) covered += cell;
     const parts = partNames(viewer.getPaintParts());
     if (entry.partial && parts.length) {
-      note.textContent = `Vista parcial: en 3D solo salen ${joined(parts)}. El resto se pinta en la plantilla.`;
+      note.replaceChildren(
+        h('span', { class: 'note-full', text: `Vista parcial: en 3D solo salen ${joined(parts)}. El resto se pinta en la plantilla.` }),
+        h('span', { class: 'note-short', text: 'Vista parcial: el resto se pinta en la plantilla.' }));
       note.hidden = false;
     }
     redraw();
@@ -117,6 +123,19 @@ export function createCoverageView({ note, toggle, warning, redraw }) {
     if (warning.textContent !== message) warning.textContent = message;
   }
 
+  // ¿Sale en 3D el punto de plantilla (x, y)? Sin máscara, no se sabe: false.
+  function covers(x, y, size) {
+    if (!mask) return false;
+    const col = Math.floor((x / size) * mask.res);
+    const row = Math.floor((y / size) * mask.res);
+    return col >= 0 && row >= 0 && col < mask.res && row < mask.res && mask.data[row * mask.res + col] === 1;
+  }
+
+  function overlay(placing) {
+    if (!shown || !hatch) return null;
+    return placing ? hatch.strong : hatch.quiet;
+  }
+
   reset();
-  return { load, clear, overlay: () => (shown ? hatch : null), warn };
+  return { load, clear, overlay, covers, warn };
 }

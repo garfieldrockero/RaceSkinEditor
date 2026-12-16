@@ -6,8 +6,7 @@ export function fillCarList(container, cars, currentKey) {
     ...cars.map((car) =>
       h('label', { class: 'option' },
         h('input', { type: 'radio', name: 'car', value: car.key, checked: car.key === currentKey }),
-        h('span', { text: car.name }),
-        h('span', { class: 'option-meta', text: `${car.paintSize} px` }))));
+        h('span', { text: car.name }))));
 }
 
 // Abrir y cerrar los <dialog>.
@@ -95,7 +94,8 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
       try {
         const result = await onExport(btn.dataset.exportAction, input.value, own.checked);
         status.textContent = result.message;
-        pathOut.textContent = result.path ?? '';
+        // La ruta se parte por las barras, no a mitad de palabra; `textContent` no cambia.
+        pathOut.replaceChildren(...(result.path ?? '').split(/(?<=\\)/).flatMap((part) => [part, h('wbr')]));
         pathBox.hidden = !result.path;
       } catch (e) {
         status.textContent = `No se pudo exportar: ${e.message}`;

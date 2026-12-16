@@ -1,6 +1,14 @@
 // Pestaña «Diseño»: la galería de diseños oficiales y qué capa del documento cambia al usarla.
 import { createDesignGallery } from './design-gallery.js';
 
+const AUTO_NAME = /^(Base|Patrón|Diseño( [0-9]+)?)$/;
+export const isAutoDesignName = (name) => AUTO_NAME.test(name);
+// El mismo número que en la galería.
+export const designName = (patterns, index) => {
+  const at = patterns.indexOf(index);
+  return at < 0 ? 'Diseño' : `Diseño ${at + 1}`;
+};
+
 // createDesignTab(container, { getStore(), defaultColors, isReady(), dispatch(action) -> bool,
 //     showPaint(), say(message) })
 //   -> { load(templateKey, patterns), update(doc), focus() }
@@ -24,7 +32,7 @@ export function createDesignTab(container, api) {
   function pick(index) {
     if (!api.isReady()) return;
     const layer = patternLayer(api.getStore().getState().doc);
-    const label = `Diseño ${patterns.indexOf(index) + 1}`;
+    const label = designName(patterns, index);
     if (layer?.locked) {
       api.say(`«${layer.name}» está bloqueada. Desbloquéala para cambiar de diseño.`);
       return;
@@ -33,7 +41,8 @@ export function createDesignTab(container, api) {
     if (layer) {
       if (layer.props.index !== index || !layer.visible) {
         const ok = api.dispatch({
-          type: 'updateLayer', id: layer.id, patch: { visible: true, props: { index } },
+          type: 'updateLayer', id: layer.id,
+          patch: { visible: true, props: { index }, ...(isAutoDesignName(layer.name) ? { name: label } : {}) },
         });
         if (!ok) return;
       }
@@ -45,7 +54,7 @@ export function createDesignTab(container, api) {
       while (layers[at]?.type === 'fill') at += 1;
       const ok = api.dispatch({
         type: 'addLayer', index: at,
-        layer: { type: 'pattern', name: 'Diseño', props: { index, colors: [...colors] } },
+        layer: { type: 'pattern', name: label, props: { index, colors: [...colors] } },
       });
       if (!ok) return;
     }

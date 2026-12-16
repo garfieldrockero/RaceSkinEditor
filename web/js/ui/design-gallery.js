@@ -31,7 +31,33 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
   let items = [];
   let loadToken = 0;
 
-  const grid = h('div', { class: 'gallery-grid', role: 'group', 'aria-label': 'Diseños' });
+  // Una sola parada de tabulador; dentro se va con las flechas.
+  const grid = h('div', {
+    class: 'gallery-grid', role: 'toolbar', tabindex: '-1', 'aria-label': 'Diseños: elige con las flechas',
+  });
+
+  function setTabStop(target) {
+    for (const item of items) item.button.tabIndex = item.button === target ? 0 : -1;
+  }
+
+  grid.addEventListener('focusin', (event) => {
+    const item = items.find((entry) => entry.button === event.target);
+    if (item) setTabStop(item.button);
+  });
+  grid.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const buttons = items.map((item) => item.button);
+    const at = buttons.indexOf(event.target);
+    if (at < 0) return;
+    const columns = Math.max(1, buttons.filter((button) => button.offsetTop === buttons[0].offsetTop).length);
+    const to = {
+      ArrowLeft: at - 1, ArrowRight: at + 1, ArrowUp: at - columns, ArrowDown: at + columns,
+      Home: 0, End: buttons.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    buttons[to]?.focus();
+  });
 
   function paintItem(item) {
     if (!item.data) return;
@@ -77,6 +103,9 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
     for (const item of items) {
       item.button.setAttribute('aria-pressed', matches(item, state.index) ? 'true' : 'false');
     }
+    if (grid.contains(document.activeElement)) return;
+    const active = items.find((item) => matches(item, state.index)) ?? items[0];
+    setTabStop(active?.button);
   }
 
   function makeItem(raw, position) {

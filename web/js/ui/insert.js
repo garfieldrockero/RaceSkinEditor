@@ -13,7 +13,36 @@ const PLACE_HINT = 'Haz clic en la plantilla o en el coche para colocarlo. Esc c
 const SLOT_HINT = 'Haz clic en un hueco resaltado de la plantilla, o en el coche. Esc cancela.';
 const ONLY_IMAGES = 'Solo se pueden soltar o pegar imágenes PNG o JPG.';
 
-const round = (value) => Math.round(value * 100) / 100;
+const SIDE_MARGIN = 0.16; // de la plantilla: más cerca del eje están el techo y el capó
+
+// Giro inicial de un logo o un texto puesto en `at`. En el costado de arriba de la plantilla los textos
+// oficiales van a 180 grados. Es costado lo que queda lejos del eje, tiene reflejo dentro de la plantilla y
+// no sale en 3D ni ahí ni en el reflejo: donde hay 3D el resultado se ve y no se adivina.
+// `covered(x, y)` puede faltar (sin WebGL): entonces decide solo la geometría.
+export function sideRotation(at, { size, mirrorC, covered }) {
+  if (!Number.isFinite(mirrorC)) return 0;
+  const other = 2 * mirrorC - at.y;
+  if (mirrorC - at.y <= size * SIDE_MARGIN || other > size) return 0;
+  return covered?.(at.x, at.y) || covered?.(at.x, other) ? 0 : 180;
+}
+
+// Parche de props que deja un texto o una imagen a `rotation` sin mover su centro. El texto gira sobre
+// su anclaje, así que hay que corregirlo; la imagen gira sobre su centro.
+export function turnPatch(layer, rotation, { measureText, assets }) {
+  if (layer.type !== 'text') return { rotation };
+  const before = layerBox(layer, { measureText, assets });
+  const after = layerBox({ ...layer, props: { ...layer.props, rotation } }, { measureText, assets });
+  return {
+    rotation,
+    x: Math.round(layer.props.x + before.cx - after.cx),
+    y: Math.round(layer.props.y + before.cy - after.cy),
+  };
+}
+
+export function halfTurn(rotation) {
+  const turned = rotation + 180;
+  return turned > 180 ? turned - 360 : turned;
+}
 
 export const isTyping = (target) => Boolean(target?.matches?.(
   'textarea, [contenteditable="true"], input:not([type="range"], [type="color"], [type="checkbox"], [type="radio"])'));
@@ -21,7 +50,7 @@ export const isTyping = (target) => Boolean(target?.matches?.(
 // Mueve el anclaje para que el centro de la tinta, y no el anclaje, caiga en `at`.
 function centredText(props, at, measureText) {
   const box = layerBox({ type: 'text', props }, { measureText });
-  return { ...props, x: round(props.x + at.x - box.cx), y: round(props.y + at.y - box.cy) };
+  return { ...props, x: Math.round(props.x + at.x - box.cx), y: Math.round(props.y + at.y - box.cy) };
 }
 
 // El dorsal centrado en el hueco: 85 % de su alto, menos si no cabe a lo ancho. Tumbado (90 grados),
@@ -67,7 +96,7 @@ export function numberColorFor(backgrounds) {
 //     viewport, placement, view2d, numberDialog, logoInput, measureText,
 //     getViewer(), getStore(), getCar(), getTemplate(), getPaintCanvas(), generation() (cambia con el coche),
 //     isReady(), prepare() (deja la herramienta «Seleccionar»), dispatch(action) -> bool,
-//     placeImage(image, name, at) -> nombre, color() (de las capas nuevas), layerAdded(type),
+//     covered(x, y) -> bool (¿se ve en 3D?), placeImage(image, name, at, rotation) -> nombre, color() (de las capas nuevas), layerAdded(type),
 //     recall(key), remember(key, value), say(message), fail(message),
 //   }
 export function createInsert(api) {
@@ -79,6 +108,7 @@ export function createInsert(api) {
   const centre = () => ({ x: size() / 2, y: size() / 2 });
   const inside = (at) => at.x >= 0 && at.y >= 0 && at.x <= size() && at.y <= size();
   const mirrorC = () => api.getTemplate().mirror?.c ?? null;
+  const rotationAt = (at) => sideRotation(at, { size: size(), mirrorC: mirrorC(), covered: api.covered });
 
   // Empieza a colocar; `put(at)` crea o mueve cuando se sabe dónde.
   function ask(put, { hint = PLACE_HINT, slots } = {}) {
@@ -101,7 +131,7 @@ export function createInsert(api) {
 
   function addImageAt(image, name, at) {
     try {
-      api.say(`Imagen añadida: ${api.placeImage(image, name, at)}`);
+      api.say(`Imagen añadida: ${api.placeImage(image, name, at, rotationAt(at))}`);
       api.layerAdded('image');
     } catch (e) {
       api.fail(`No se pudo añadir «${name}»: ${e.message}`);
@@ -146,7 +176,7 @@ export function createInsert(api) {
     api.prepare();
     ask((at) => {
       const props = centredText({
-        text: 'Texto', font: FONT, size: TEXT_SIZE, weight: 900, x: at.x, y: at.y, rotation: 0,
+        text: 'Texto', font: FONT, size: TEXT_SIZE, weight: 900, x: at.x, y: at.y, rotation: rotationAt(at),
         color: api.color(), align: 'center',
       }, at, measureText);
       if (addLayer({ type: 'text', props })) {
@@ -207,9 +237,13 @@ export function createInsert(api) {
   }
 
   function addNumber(slot, value, slots, color, coalesce) {
-    const rotation = slots.includes(slot) ? slotRotation(slot, slots, mirrorC()) : 0;
+    const index = slots.indexOf(slot);
+    const rotation = index >= 0
+      ? slotRotation(slot, slots, mirrorC())
+      : rotationAt({ x: slot.x + slot.w / 2, y: slot.y + slot.h / 2 });
     const props = numberProps(slot, value, rotation, color, measureText);
-    return addLayer({ type: 'text', name: `Número ${value}`, props }, coalesce);
+    const name = index >= 0 && slots.length > 1 ? `Número ${value}, hueco ${index + 1}` : `Número ${value}`;
+    return addLayer({ type: 'text', name, props }, coalesce);
   }
 
   // Un clic dentro de un hueco lo centra y ajusta; fuera, va donde se pulsó.
@@ -245,6 +279,7 @@ export function createInsert(api) {
     const automatic = (list) => numberColorFor(list.map(under));
     const result = await api.numberDialog.open({
       slots, mirrorC: mirrorC(), size: size(), source: api.getPaintCanvas(), value: api.recall('number'),
+      rotations: slots.map((slot) => slotRotation(slot, slots, mirrorC())),
       color: spec ? null : {
         remembered: api.recall('number-color'),
         suggest: (choice) => automatic(Number.isInteger(choice) ? [slots[choice]] : slots),
@@ -291,7 +326,16 @@ export function createInsert(api) {
       }
       const box = layerBox(current, { measureText, assets: doc.assets });
       if (!box) return;
-      const props = movePatch(current, at.x - box.cx, at.y - box.cy);
+      let props = movePatch(current, at.x - box.cx, at.y - box.cy);
+      // Si seguía con el giro de su sitio, toma el del sitio nuevo; un giro puesto a mano se respeta.
+      if (props && (current.type === 'text' || current.type === 'image')) {
+        const was = rotationAt({ x: box.cx, y: box.cy });
+        const wanted = rotationAt(at);
+        if (current.props.rotation === was && was !== wanted) {
+          const moved = { ...current, props: { ...current.props, ...props } };
+          props = { ...props, ...turnPatch(moved, wanted, { measureText, assets: doc.assets }) };
+        }
+      }
       if (props && api.dispatch({ type: 'updateLayer', id: current.id, target, patch: { props } })) {
         api.say(`Colocada: ${current.name}`);
       }

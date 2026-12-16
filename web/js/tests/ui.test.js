@@ -5,6 +5,8 @@ import { rangeNumber } from '../ui/range-number.js';
 import { createAlerts } from '../ui/alerts.js';
 import { createDesignGallery } from '../ui/design-gallery.js';
 import { createFinishPanel } from '../ui/finish-panel.js';
+import { sideRotation, halfTurn, turnPatch } from '../ui/insert.js';
+import { layerBox, createTextMeasurer } from '../editor/hittest.js';
 
 function mount(element) {
   document.body.append(element);
@@ -279,5 +281,55 @@ test('finishPanel: acabados, canales avanzados y update', () => {
   assertDeepEqual(numberInputs.map((input) => input.value), ['18', '52', '86']);
   panel.update(null);
   assertEqual(buttons[0].getAttribute('aria-pressed'), 'false');
+  container.remove();
+});
+
+test('sideRotation: 180 solo en el costado de arriba', () => {
+  const car = { size: 2048, mirrorC: 1224.5, covered: () => false };
+  assertEqual(sideRotation({ x: 900, y: 620 }, car), 180);
+  assertEqual(sideRotation({ x: 900, y: 1830 }, car), 0); // abajo
+  assertEqual(sideRotation({ x: 1400, y: 1000 }, car), 0); // techo: cerca del eje
+  assertEqual(sideRotation({ x: 1500, y: 300 }, car), 0); // alerón: sin reflejo en la plantilla
+  assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, covered: (x, y) => y < 1000 }), 0); // se ve en 3D
+  assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, covered: (x, y) => y > 1000 }), 0); // su reflejo se ve
+  assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, covered: undefined }), 180); // sin WebGL
+  assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, mirrorC: null }), 0);
+});
+
+test('turnPatch: girar 180 no mueve el centro del texto', () => {
+  assertDeepEqual([halfTurn(0), halfTurn(180), halfTurn(-90), halfTurn(90)], [180, 0, 90, -90]);
+  const measureText = createTextMeasurer();
+  const layer = {
+    type: 'text',
+    props: { text: 'FORD', font: 'Arial Black', size: 160, weight: 900, x: 500, y: 700, rotation: 0, align: 'left' },
+  };
+  const before = layerBox(layer, { measureText });
+  const props = turnPatch(layer, 180, { measureText });
+  const after = layerBox({ ...layer, props: { ...layer.props, ...props } }, { measureText });
+  assertEqual(props.rotation, 180);
+  assert(Math.abs(after.cx - before.cx) <= 0.5 && Math.abs(after.cy - before.cy) <= 0.5);
+  assertDeepEqual(turnPatch({ type: 'image', props: {} }, 180, { measureText }), { rotation: 180 });
+});
+
+test('designGallery: una sola parada de tabulador y flechas', () => {
+  const container = document.createElement('div');
+  mount(container);
+  const gallery = createDesignGallery(container, { onPick: () => {} });
+  gallery.load('zz-no-existe', [0, 1, 2]);
+  const buttons = [...container.querySelectorAll('.gallery-item')];
+  const stops = () => buttons.map((button) => button.tabIndex);
+  assertDeepEqual(stops(), [0, -1, -1]);
+  gallery.update({ index: 2 });
+  assertDeepEqual(stops(), [-1, -1, 0]);
+  buttons[2].focus();
+  const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  press('ArrowLeft');
+  assertEqual(document.activeElement, buttons[1]);
+  assertDeepEqual(stops(), [-1, 0, -1]);
+  press('Home');
+  assertEqual(document.activeElement, buttons[0]);
+  press('End');
+  assertEqual(document.activeElement, buttons[2]);
+  gallery.dispose();
   container.remove();
 });

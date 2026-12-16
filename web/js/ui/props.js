@@ -72,12 +72,11 @@ export function createPropsPanel(body, api) {
     return Number.isFinite(value) && value >= min && value <= max ? value : null;
   };
   const parseText = (control) => control.value;
-  const round = (value) => Math.round(value * 100) / 100;
   const propPatch = (key) => (value) => ({ props: { [key]: value } });
 
   function numberField(label, key, { min = -100000, max = 100000, fallback = 0 } = {}) {
     const input = h('input', { type: 'number', class: 'input', min, max, step: 'any' });
-    bind(input, (layer) => round(layer.props[key] ?? fallback), parseNumber(min, max), propPatch(key));
+    bind(input, (layer) => Math.round(layer.props[key] ?? fallback), parseNumber(min, max), propPatch(key));
     return row(label, input);
   }
 
@@ -108,7 +107,7 @@ export function createPropsPanel(body, api) {
     return field.element;
   }
 
-  function positionRow() {
+  function positionRow(layer) {
     const button = (iconName, text, label, onClick) => h('button', {
       type: 'button',
       class: 'btn',
@@ -122,6 +121,9 @@ export function createPropsPanel(body, api) {
     }, iconName ? icon(iconName) : null, h('span', { text }));
     return h('div', { class: 'prop-position', role: 'group', 'aria-label': 'Posición' },
       button(null, 'Colocar con un clic', 'Colocar con un clic', (layer) => api.position.place(layer)),
+      layer.type === 'text' || layer.type === 'image'
+        ? button('flip', 'Girar 180°', 'Girar 180°', (current) => api.flip(current))
+        : null,
       button('center-h', 'Centrar horizontal', 'Centrar horizontal', (layer) => api.position.center(layer, 'x')),
       button('center-v', 'Centrar vertical', 'Centrar vertical', (layer) => api.position.center(layer, 'y')));
   }
@@ -264,8 +266,9 @@ export function createPropsPanel(body, api) {
       rotation(),
     ]],
     ['pattern', () => [
-      selectField('Patrón', api.getPatterns().map((n) => [n, `Patrón ${String(n).padStart(3, '0')}`]),
-        (l) => l.props.index, (c) => Number(c.value), propPatch('index')),
+      selectField('Diseño', api.getPatterns().map((n, i) => [n, `Diseño ${i + 1}`]),
+        (l) => l.props.index, (c) => Number(c.value),
+        (index, l) => ({ name: api.patternName(l, index), props: { index } })),
       ...[0, 1, 2].map((i) => colorRow(`Color ${i + 1}`,
         (l) => l.props.colors[i],
         (value, l) => ({ props: { colors: withItem(l.props.colors, i, value) } }))),
@@ -276,8 +279,7 @@ export function createPropsPanel(body, api) {
   function finishGroup(layer) {
     const options = [{ id: 'none', label: 'Ninguno' }, ...api.finish.options];
     const buttons = options.map((option) => {
-      const swatch = h('span', { class: 'finish-swatch', 'aria-hidden': 'true' });
-      if (option.color) swatch.style.setProperty('--swatch', option.color);
+      const swatch = h('span', { class: 'finish-swatch', 'aria-hidden': 'true', data: { swatch: option.id } });
       return h('button', {
         type: 'button',
         class: 'btn finish-btn',
@@ -321,7 +323,7 @@ export function createPropsPanel(body, api) {
         min: 0, max: 100, unit: '%', read: (l) => l.opacity * 100, toPatch: (value) => ({ opacity: value / 100 }),
       }),
       h('details', { class: 'prop-more', open: moreOpen },
-        h('summary', { text: 'Más opciones' }),
+        h('summary', {}, icon('chevron-down'), h('span', { text: 'Más opciones' })),
         h('div', { class: 'prop-more-body' },
           selectField('Fusión', BLEND_OPTIONS, (l) => l.blend, parseText, (value) => ({ blend: value })))));
     general.querySelector('details').addEventListener('toggle', (event) => {
@@ -329,7 +331,7 @@ export function createPropsPanel(body, api) {
     });
 
     const content = builders.get(layer.type)?.(layer) ?? [];
-    if (BOXED_TYPES.has(layer.type)) content.push(positionRow());
+    if (BOXED_TYPES.has(layer.type)) content.push(positionRow(layer));
     const groups = [
       layer.locked ? h('p', { class: 'prop-empty', text: 'Capa bloqueada. Desbloquéala para editarla.' }) : null,
       content.length

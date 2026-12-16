@@ -41,9 +41,17 @@
   --guide-mandatory: #ff7b7b;
   --guide-decal: #5fd4d6;
 
-  /* Zonas de la plantilla que no salen en 3D: velo y rayas */
+  /* Zonas de la plantilla que no salen en 3D: rayas tenues en reposo (gris medio, se ven sobre claro y
+     sobre oscuro sin cambiar el color) y velo con rayas marcadas al colocar algo */
+  --uncovered-hatch: rgb(128 138 152 / 0.3);
   --uncovered-wash: rgb(16 18 21 / 0.35);
-  --uncovered-hatch: rgb(232 235 239 / 0.45);
+  --uncovered-hatch-strong: rgb(232 235 239 / 0.45);
+
+  /* Muestras de acabado: un gris que imita la superficie */
+  --finish-dark: #2b3038;
+  --finish-mid: #69727f;
+  --finish-light: #b4bcc7;
+  --finish-shine: #ffffff;
 
   /* Tipografía */
   --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans", Cantarell, "Helvetica Neue", Arial, sans-serif;

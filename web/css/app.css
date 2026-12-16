@@ -69,7 +69,7 @@
   overflow-y: auto;
 }
 .toolbar .btn { flex: none; inline-size: 48px; min-block-size: var(--hit); block-size: 36px; padding: 0; }
-.toolbar .tool-labelled { flex-direction: column; gap: 2px; block-size: 44px; }
+.toolbar .tool-labelled { flex-direction: column; gap: 2px; inline-size: 52px; block-size: 44px; }
 .tool-group { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .tool-group-title { color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
 .tool-text { font-size: var(--fs-xs); line-height: 1; }
@@ -148,7 +148,7 @@
 }
 .placement[hidden] { display: none; }
 .placement-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.pane-note, .pane-error {
+.pane-error {
   position: absolute;
   inset-inline: var(--sp-2);
   z-index: 1;
@@ -159,12 +159,22 @@
   background: var(--scrim);
   font-size: var(--fs-xs);
 }
+/* La nota del 3D va debajo del lienzo, no encima del coche. */
+#view-3d { display: flex; flex-direction: column; }
+#view-3d .pane-canvas { flex: 1 1 0; min-block-size: 0; }
 .pane-note {
-  inset-block-end: var(--sp-2);
-  border: 1px solid var(--warn);
-  color: var(--text);
+  container-type: inline-size;
+  flex: none;
+  padding: var(--sp-1) var(--sp-3);
+  border-block-start: 2px solid var(--warn);
+  background: var(--surface-app);
   font-size: var(--fs-sm);
-  pointer-events: none;
+}
+.pane-note[hidden] { display: none; }
+.note-short { display: none; }
+@container (max-width: 460px) {
+  .note-full { display: none; }
+  .note-short { display: inline; }
 }
 .pane-error { inset-block-start: 45%; margin-inline: auto; color: var(--danger); }
 .pane-tag {
@@ -183,9 +193,6 @@
 .viewport[data-view="2d"] #view-3d,
 .viewport[data-view="2d"] .vp-presets { display: none; }
 .viewport[data-view="split"] .stage { grid-template-columns: 1fr 1fr; }
-@container vp (max-width: 760px) {
-  .viewport[data-view="split"] .stage { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
-}
 
 /* Columna derecha */
 .side {
@@ -343,6 +350,7 @@
 .prop-more > summary {
   display: flex;
   align-items: center;
+  gap: var(--sp-1);
   min-block-size: var(--hit);
   color: var(--text-muted);
   font-size: var(--fs-xs);
@@ -350,18 +358,22 @@
   cursor: pointer;
 }
 .prop-more-body { display: grid; gap: var(--sp-2); }
+/* Sin el triángulo nativo (display: flex), un chevron dice que se despliega. */
+summary > .icon { rotate: -90deg; transition: rotate var(--dur) var(--ease); }
+details[open] > summary > .icon { rotate: 0deg; }
 .prop-actions { display: flex; justify-content: flex-end; gap: var(--sp-1); }
 .prop-position { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-1); }
 .prop-position > .btn { gap: var(--sp-1); padding-inline: var(--sp-1); font-size: var(--fs-xs); }
-.prop-position > :first-child { grid-column: 1 / -1; }
+.prop-position > :first-child:nth-last-child(odd) { grid-column: 1 / -1; }
 
 /* Diálogo de número */
 .number-value { max-inline-size: 12ch; font-size: var(--fs-lg); font-weight: 600; font-variant-numeric: tabular-nums; }
+.dialog-number { inline-size: min(600px, calc(100vw - 2 * var(--sp-5))); }
+.number-where { display: flex; flex-wrap: wrap; align-items: start; gap: var(--sp-3); margin-block-start: var(--sp-1); }
+.number-where > .option-list { flex: 1 1 260px; }
 .number-preview {
-  inline-size: min(240px, 100%);
+  inline-size: min(264px, 100%);
   aspect-ratio: 1;
-  justify-self: center;
-  margin-block: var(--sp-1) var(--sp-2);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-sm);
   background: var(--surface-canvas);
@@ -395,10 +407,10 @@
 .visually-hidden:focus-visible + label { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* Diálogo de exportar */
-.export-path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.export-path { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
 .export-path[hidden] { display: none; }
 .export-path code {
-  flex: 1 1 200px;
+  align-self: stretch;
   min-inline-size: 0;
   padding: var(--sp-2);
   border-radius: var(--r-md);

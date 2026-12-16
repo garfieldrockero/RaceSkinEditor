@@ -11,13 +11,13 @@ export const TOOLS = [
   { id: 'logo', label: 'Añadir logo', text: 'Logo', key: 'L', icon: 'logo-add', kind: 'add' },
   { id: 'number', label: 'Añadir número', text: 'Número', key: 'N', icon: 'number', kind: 'add' },
   { id: 'text', label: 'Añadir texto', text: 'Texto', key: 'T', icon: 'text', kind: 'add' },
-  { id: 'rect', label: 'Añadir rectángulo', key: 'R', icon: 'rect', kind: 'add' },
-  { id: 'ellipse', label: 'Añadir elipse', key: 'O', icon: 'ellipse', kind: 'add' },
-  { id: 'gradient', label: 'Añadir degradado', key: 'G', icon: 'gradient', kind: 'add' },
+  { id: 'rect', label: 'Añadir rectángulo', text: 'Rect.', key: 'R', icon: 'rect', kind: 'add' },
+  { id: 'ellipse', label: 'Añadir elipse', text: 'Elipse', key: 'O', icon: 'ellipse', kind: 'add' },
+  { id: 'gradient', label: 'Añadir degradado', text: 'Degrad.', key: 'G', icon: 'gradient', kind: 'add' },
 ];
 
 export const SYMMETRY = {
-  id: 'symmetry', label: 'Simetría izquierda y derecha', key: 'S', icon: 'symmetry', kind: 'toggle',
+  id: 'symmetry', label: 'Simetría izquierda y derecha', text: 'Simetría', key: 'S', icon: 'symmetry', kind: 'toggle',
 };
 
 function button(tool, { onAdd, onMode, onSymmetry }) {
