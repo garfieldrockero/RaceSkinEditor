@@ -39,13 +39,7 @@
   --guide-numbers: #52c98f;
   --guide-sponsors: #c59bff;
   --guide-mandatory: #ff7b7b;
-
-  /* Datos de ejemplo de la maqueta (se quitan cuando haya coche real) */
-  --demo-paint-1: #d7263d;
-  --demo-paint-2: #f4f4f2;
-  --demo-paint-3: #1b1f27;
-  --demo-glass: #2a3340;
-  --demo-tire: #0b0c0e;
+  --guide-decal: #5fd4d6;
 
   /* Tipografía */
   --font-ui: system-ui, -apple-system, "Segoe UI", "Noto Sans", Cantarell, "Helvetica Neue", Arial, sans-serif;

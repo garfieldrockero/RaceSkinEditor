@@ -220,6 +220,36 @@ input[type="checkbox"], input[type="radio"] { inline-size: 16px; block-size: 16p
 .file-list dt { color: var(--text-muted); }
 .file-list dd { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
+/* Menú emergente (popover nativo; main.js lo coloca bajo su botón) */
+.menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-inline-size: 200px;
+  max-block-size: calc(100dvh - 120px);
+  overflow-y: auto;
+  padding: var(--sp-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  inline-size: 100%;
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  text-align: start;
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--surface-hover); }
+.dialog-status { min-block-size: 1.4em; font-size: var(--fs-xs); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.001ms !important;

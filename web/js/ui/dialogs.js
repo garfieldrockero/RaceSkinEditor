@@ -1,108 +1,76 @@
 import { h } from './dom.js';
-import { MOCK_CARS } from './mock.js';
+import { exportNames } from '../io/files.js';
 
 export function fillCarList(container, cars, currentKey) {
   container.replaceChildren(
     ...cars.map((car) =>
       h('label', { class: 'option' },
-        h('input', {
-          type: 'radio',
-          name: 'car',
-          value: car.key,
-          checked: car.key === currentKey || undefined,
-        }),
+        h('input', { type: 'radio', name: 'car', value: car.key, checked: car.key === currentKey }),
         h('span', { text: car.name }),
-        h('span', { class: 'option-meta', text: `${car.paintSize} px` }))),
-  );
+        h('span', { class: 'option-meta', text: `${car.paintSize} px` }))));
 }
 
-// bindDialogs(root, handlers)
-export function bindDialogs(root, handlers) {
+// Abrir y cerrar los <dialog>.
+export function bindDialogs(root) {
   for (const btn of root.querySelectorAll('[data-open-dialog]')) {
     btn.addEventListener('click', () => {
-      const dialog = document.getElementById(btn.dataset.openDialog);
-      if (dialog) dialog.showModal();
+      document.getElementById(btn.dataset.openDialog)?.showModal();
     });
   }
-
   for (const btn of root.querySelectorAll('[data-close-dialog]')) {
-    btn.addEventListener('click', () => {
-      const dialog = btn.closest('dialog');
-      if (dialog) dialog.close();
-    });
+    btn.addEventListener('click', () => btn.closest('dialog')?.close());
   }
-
   for (const dialog of root.querySelectorAll('dialog')) {
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     });
   }
+}
 
-  const exportDialog = root.querySelector('#dlg-export');
-  const customerInput = exportDialog.querySelector('#export-customer');
-  const customerError = exportDialog.querySelector('#export-customer-error');
-  const paintOut = exportDialog.querySelector('[data-field="export-paint"]');
-  const specOut = exportDialog.querySelector('[data-field="export-spec"]');
-  const exportButtons = exportDialog.querySelectorAll('[data-export-action]');
+// bindExport(dialog, { initialId, onExport(kind, id) -> Promise<string> })
+//   kind: 'paint' | 'spec' | 'zip'. onExport devuelve el mensaje de resultado.
+export function bindExport(dialog, { initialId, onExport }) {
+  const input = dialog.querySelector('#export-customer');
+  const error = dialog.querySelector('#export-customer-error');
+  const paintOut = dialog.querySelector('[data-field="export-paint"]');
+  const specOut = dialog.querySelector('[data-field="export-spec"]');
+  const status = dialog.querySelector('[data-field="export-status"]');
+  const buttons = dialog.querySelectorAll('[data-export-action]');
+  let busy = false;
 
-  const syncExport = () => {
-    const value = customerInput.value;
+  const sync = () => {
+    const value = input.value;
     const valid = /^[0-9]{1,9}$/.test(value);
-    if (valid) {
-      customerInput.removeAttribute('aria-invalid');
-      customerError.hidden = true;
-      paintOut.textContent = `car_${value}.tga`;
-      specOut.textContent = `car_spec_${value}.tga`;
-      for (const btn of exportButtons) btn.disabled = false;
-    } else {
-      customerInput.setAttribute('aria-invalid', 'true');
-      customerError.hidden = false;
-      for (const btn of exportButtons) btn.disabled = true;
-    }
+    const wrong = value !== '' && !valid;
+    if (wrong) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+    error.hidden = !wrong;
+    const names = valid ? exportNames(value) : { paint: 'car_<id>.tga', spec: 'car_spec_<id>.tga' };
+    paintOut.textContent = names.paint;
+    specOut.textContent = names.spec;
+    for (const btn of buttons) btn.disabled = busy || !valid;
   };
 
-  customerInput.addEventListener('input', syncExport);
-  syncExport();
+  input.value = /^[0-9]{1,9}$/.test(initialId) ? initialId : '';
+  input.addEventListener('input', () => {
+    status.textContent = '';
+    sync();
+  });
+  sync();
 
-  for (const btn of exportButtons) {
-    btn.addEventListener('click', () => {
-      handlers.onMessage('Exportación simulada: la maqueta no escribe archivos.');
-      const dialog = btn.closest('dialog');
-      if (dialog) dialog.close();
+  for (const btn of buttons) {
+    btn.addEventListener('click', async () => {
+      busy = true;
+      status.textContent = 'Exportando…';
+      sync();
+      try {
+        status.textContent = await onExport(btn.dataset.exportAction, input.value);
+      } catch (e) {
+        status.textContent = `No se pudo exportar: ${e.message}`;
+      } finally {
+        busy = false;
+        sync();
+      }
     });
   }
-
-  const importDialog = root.querySelector('#dlg-import');
-  const importFile = importDialog.querySelector('#import-file');
-  const importName = importDialog.querySelector('[data-field="import-file-name"]');
-  const importButton = importDialog.querySelector('[data-import-action]');
-
-  importFile.addEventListener('change', () => {
-    const file = importFile.files[0];
-    if (file) {
-      importName.textContent = file.name;
-      importButton.disabled = false;
-    } else {
-      importName.textContent = 'Ningún archivo elegido';
-      importButton.disabled = true;
-    }
-  });
-
-  importButton.addEventListener('click', () => {
-    handlers.onMessage('Importación simulada: la maqueta no lee archivos.');
-    const dialog = importButton.closest('dialog');
-    if (dialog) dialog.close();
-  });
-
-  const carDialog = root.querySelector('#dlg-car');
-  const carAction = carDialog.querySelector('[data-car-action]');
-
-  carAction.addEventListener('click', () => {
-    const checked = carDialog.querySelector('input[name="car"]:checked');
-    if (checked) {
-      const car = MOCK_CARS.find((item) => item.key === checked.value);
-      if (car) handlers.onCarChosen(car);
-    }
-    carDialog.close();
-  });
 }

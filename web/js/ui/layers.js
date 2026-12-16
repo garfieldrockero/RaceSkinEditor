@@ -1,61 +1,90 @@
 import { h, icon, keepFocus } from './dom.js';
-import { LAYER_TYPE_ICONS } from './mock.js';
+
+export const LAYER_ICONS = new Map([
+  ['fill', 'fill'], ['rect', 'rect'], ['ellipse', 'ellipse'], ['stripes', 'layers'], ['gradient', 'gradient'],
+  ['text', 'text'], ['image', 'image'], ['pattern', 'grid'], ['raster', 'brush'],
+]);
 
 // renderLayerList(list, layers, handlers)
-//   list     = el <ol id="layer-list">
-//   layers   = [{ id, name, type, typeLabel, visible, locked, opacity, colorToken, selected }]
+//   layers   = [{ id, name, type, meta, visible, locked, swatch, selected }], de arriba abajo
 //   handlers = { onSelect(id), onToggleVisible(id), onToggleLock(id) }
 export function renderLayerList(list, layers, handlers) {
   keepFocus(list, () => {
     if (layers.length === 0) {
-      list.replaceChildren(h('li', { class: 'prop-empty', text: 'No hay capas. Añade una con el botón +.' }));
+      list.replaceChildren(h('li', { class: 'prop-empty layer-empty', text: 'No hay capas. Añade una con el botón +.' }));
       return;
     }
-    const items = layers.map(layer => {
-      const thumb = h('span', { class: 'layer-thumb' },
-        icon(LAYER_TYPE_ICONS.get(layer.type) ?? 'layers'));
-      if (layer.colorToken) thumb.style.setProperty('--thumb', `var(${layer.colorToken})`);
-
-      const mainProps = {
-        type: 'button',
-        class: 'layer-main',
-        data: { focusKey: `layer:${layer.id}:main` },
-        on: { click: () => handlers.onSelect(layer.id) },
-      };
-      if (layer.selected) mainProps['aria-current'] = 'true';
+    list.replaceChildren(...layers.map((layer) => {
+      const thumb = h('span', { class: 'layer-thumb' }, icon(LAYER_ICONS.get(layer.type) ?? 'layers'));
+      if (layer.swatch) thumb.style.setProperty('--thumb', layer.swatch);
 
       return h('li', {
         class: 'layer',
-        data: {
-          layerId: layer.id,
-          selected: String(Boolean(layer.selected)),
-          visible: String(Boolean(layer.visible)),
-        },
+        data: { layerId: layer.id, selected: layer.selected, visible: layer.visible },
       },
       h('button', {
         type: 'button',
         class: 'btn btn-ghost btn-icon',
-        'aria-pressed': String(Boolean(layer.visible)),
+        'aria-pressed': String(layer.visible),
         'aria-label': `Visible: ${layer.name}`,
         title: 'Mostrar u ocultar',
         data: { focusKey: `layer:${layer.id}:visible` },
         on: { click: () => handlers.onToggleVisible(layer.id) },
       }, icon(layer.visible ? 'eye' : 'eye-off')),
-      h('button', mainProps,
-        thumb,
-        h('span', { class: 'layer-text' },
-          h('span', { class: 'layer-name', text: layer.name }),
-          h('span', { class: 'layer-meta', text: `${layer.typeLabel}, ${layer.opacity} %` }))),
+      h('button', {
+        type: 'button',
+        class: 'layer-main',
+        'aria-current': layer.selected ? 'true' : undefined,
+        data: { focusKey: `layer:${layer.id}:main` },
+        on: { click: () => handlers.onSelect(layer.id) },
+      },
+      thumb,
+      h('span', { class: 'layer-text' },
+        h('span', { class: 'layer-name', text: layer.name }),
+        h('span', { class: 'layer-meta', text: layer.meta }))),
       h('button', {
         type: 'button',
         class: 'btn btn-ghost btn-icon',
-        'aria-pressed': String(Boolean(layer.locked)),
+        'aria-pressed': String(layer.locked),
         'aria-label': `Bloqueada: ${layer.name}`,
         title: 'Bloquear o desbloquear',
         data: { focusKey: `layer:${layer.id}:lock` },
         on: { click: () => handlers.onToggleLock(layer.id) },
       }, icon(layer.locked ? 'lock' : 'unlock')));
-    });
-    list.replaceChildren(...items);
+    }));
+  });
+}
+
+// Menú de «Añadir capa»: un popover nativo que abre su botón con popovertarget.
+// bindAddMenu(menu, button, types: [[type, label]], onPick(type))
+export function bindAddMenu(menu, button, types, onPick) {
+  const items = types.map(([type, label]) => h('button', {
+    type: 'button',
+    class: 'menu-item',
+    data: { type },
+    on: {
+      click: () => {
+        menu.hidePopover();
+        onPick(type);
+      },
+    },
+  }, icon(LAYER_ICONS.get(type) ?? 'layers'), label));
+  menu.replaceChildren(...items);
+
+  menu.addEventListener('beforetoggle', (event) => {
+    if (event.newState !== 'open') return;
+    const rect = button.getBoundingClientRect();
+    menu.style.setProperty('top', `${rect.bottom + 4}px`);
+    menu.style.setProperty('right', `${window.innerWidth - rect.right}px`);
+  });
+  menu.addEventListener('toggle', (event) => {
+    if (event.newState === 'open') items[0].focus();
+  });
+  menu.addEventListener('keydown', (event) => {
+    const at = items.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    items[(to + items.length) % items.length].focus();
   });
 }

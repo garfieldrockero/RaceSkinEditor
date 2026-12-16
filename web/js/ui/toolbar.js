@@ -1,34 +1,42 @@
-import { h, icon, keepFocus } from './dom.js';
+import { h, icon } from './dom.js';
 
-// renderToolbar(el, tools, state, handlers)
-//   tools    = MOCK_TOOLS (id, label, key, icon)
-//   state    = { active: 'brush', symmetry: false }
-//   handlers = { onPick(id), onToggleSymmetry() }
-export function renderToolbar(el, tools, state, handlers) {
-  keepFocus(el, () => {
-    const items = tools.map(tool => h('button', {
-      type: 'button',
-      class: 'btn btn-ghost btn-icon',
-      'aria-label': tool.label,
-      title: `${tool.label} (${tool.key})`,
-      'aria-keyshortcuts': tool.key,
-      'aria-pressed': String(tool.id === state.active),
-      data: { tool: tool.id, focusKey: `tool:${tool.id}` },
-      on: { click: () => handlers.onPick(tool.id) },
-    }, icon(tool.icon)));
-    el.replaceChildren(
-      ...items,
-      h('div', { class: 'toolbar-sep', role: 'separator' }),
-      h('button', {
-        type: 'button',
-        class: 'btn btn-ghost btn-icon',
-        'aria-label': 'Simetría izquierda y derecha',
-        title: 'Simetría izquierda y derecha (S)',
-        'aria-keyshortcuts': 'S',
-        'aria-pressed': String(state.symmetry),
-        data: { toggle: 'symmetry', focusKey: 'toggle:symmetry' },
-        on: { click: () => handlers.onToggleSymmetry() },
-      }, icon('symmetry'))
-    );
-  });
+// kind: 'mode' (herramienta activa), 'add' (añade una capa), 'soon' (deshabilitada).
+export const TOOLS = [
+  { id: 'select', label: 'Seleccionar y transformar', key: 'V', icon: 'select', kind: 'soon' },
+  { id: 'pan', label: 'Mover la vista', key: 'H', icon: 'move', kind: 'mode' },
+  { id: 'brush', label: 'Pincel', key: 'B', icon: 'brush', kind: 'soon' },
+  { id: 'eraser', label: 'Borrador', key: 'E', icon: 'eraser', kind: 'soon' },
+  { id: 'eyedropper', label: 'Cuentagotas', key: 'I', icon: 'eyedropper', kind: 'soon' },
+  { id: 'rect', label: 'Añadir rectángulo', key: 'R', icon: 'rect', kind: 'add' },
+  { id: 'ellipse', label: 'Añadir elipse', key: 'O', icon: 'ellipse', kind: 'add' },
+  { id: 'text', label: 'Añadir texto', key: 'T', icon: 'text', kind: 'add' },
+  { id: 'gradient', label: 'Añadir degradado', key: 'G', icon: 'gradient', kind: 'add' },
+];
+
+const SOON = 'disponible en una próxima versión';
+
+function button(tool, onAdd) {
+  const soon = tool.kind === 'soon';
+  return h('button', {
+    type: 'button',
+    class: 'btn btn-ghost btn-icon',
+    'aria-label': soon ? `${tool.label} (${SOON})` : tool.label,
+    title: soon ? `${tool.label}: ${SOON}` : `${tool.label} (${tool.key})`,
+    'aria-keyshortcuts': soon ? undefined : tool.key,
+    'aria-pressed': tool.kind === 'mode' ? 'true' : undefined,
+    disabled: soon,
+    data: { tool: tool.id },
+    on: tool.kind === 'add' ? { click: () => onAdd(tool.id) } : {},
+  }, icon(tool.icon));
+}
+
+// renderToolbar(el, { onAdd(type) })
+export function renderToolbar(el, handlers) {
+  const symmetry = {
+    id: 'symmetry', label: 'Simetría izquierda y derecha', key: 'S', icon: 'symmetry', kind: 'soon',
+  };
+  el.replaceChildren(
+    ...TOOLS.map((tool) => button(tool, handlers.onAdd)),
+    h('div', { class: 'toolbar-sep', role: 'separator' }),
+    button(symmetry));
 }

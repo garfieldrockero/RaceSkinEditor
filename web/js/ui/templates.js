@@ -1,0 +1,65 @@
+// Carga de la plantilla de un coche: manifest.json e imágenes, siempre desde rutas propias.
+
+const KEY_RE = /^[a-z0-9_-]{1,32}$/;
+const FILE_RE = /^(patterns\/)?[a-z0-9_]+\.png$/;
+const PATTERN_RE = /^patterns\/([0-9]{3})\.png$/;
+
+// loadTemplate(key, { onImage(file), onError(file) })
+//   -> { files, patterns: [n], fileOf(name), get(file), ensure(file) }
+// get() es síncrono (lo que pide el compositor): devuelve la imagen o null y, si falta, la carga.
+export async function loadTemplate(key, { onImage, onError }) {
+  if (!KEY_RE.test(key)) throw new Error('Nombre de plantilla no válido.');
+  const base = `/templates/${key}/`;
+  const response = await fetch(`${base}manifest.json`);
+  if (!response.ok) throw new Error(`No se pudo leer la plantilla de «${key}».`);
+  const manifest = await response.json();
+  const files = new Map(Object.entries(manifest?.files ?? {}));
+  const listed = Array.isArray(files.get('patterns')) ? files.get('patterns') : [];
+  const patterns = [];
+  for (const file of listed) {
+    const match = typeof file === 'string' ? PATTERN_RE.exec(file) : null;
+    if (match) patterns.push(Number(match[1]));
+  }
+
+  const loaded = new Map();
+  const pending = new Map();
+
+  function ensure(file) {
+    if (typeof file !== 'string' || !FILE_RE.test(file)) {
+      return Promise.reject(new Error('Fichero de plantilla no válido.'));
+    }
+    let promise = pending.get(file);
+    if (!promise) {
+      const image = new Image();
+      image.src = base + file;
+      promise = image.decode().then(
+        () => {
+          loaded.set(file, image);
+          onImage(file);
+          return image;
+        },
+        () => {
+          // Se queda en `pending` rechazada: no se reintenta en cada render.
+          onError(file);
+          throw new Error(`No se pudo cargar «${file}» de la plantilla.`);
+        });
+      pending.set(file, promise);
+    }
+    return promise;
+  }
+
+  function get(file) {
+    const image = loaded.get(file);
+    if (image) return image;
+    ensure(file).catch(() => {}); // el fallo ya se ha notificado con onError
+    return null;
+  }
+
+  // Ruta de una capa de la plantilla ("wire", "specAlpha"...) o null si el PSD no la tiene.
+  function fileOf(name) {
+    const file = files.get(name);
+    return typeof file === 'string' && FILE_RE.test(file) ? file : null;
+  }
+
+  return { patterns, fileOf, get, ensure };
+}

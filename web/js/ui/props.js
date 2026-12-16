@@ -1,119 +1,273 @@
-import { h, token, uid } from './dom.js';
-import { BLEND_OPTIONS } from './mock.js';
+// Panel de propiedades. Se construye una vez por capa y después solo se sincronizan los valores,
+// para no destruir un control mientras se arrastra.
+import { h, icon, uid } from './dom.js';
 
-function rangeRow(label, min, max, value, unit, onInput) {
-  const id = uid('prop');
-  const output = h('span', { class: 'prop-value', text: `${value} ${unit}` });
-  const input = h('input', {
-    id,
-    type: 'range',
-    min,
-    max,
-    step: 1,
-    value,
-    on: {
-      input: () => {
-        const current = Number(input.value);
-        output.textContent = `${current} ${unit}`;
-        onInput(current);
-      },
-    },
-  });
-  return h('div', { class: 'prop-row' },
-    h('label', { for: id, text: label }),
-    input,
-    output);
+export const BLEND_OPTIONS = [
+  ['source-over', 'Normal'], ['multiply', 'Multiplicar'], ['screen', 'Trama'], ['overlay', 'Superponer'],
+  ['soft-light', 'Luz suave'], ['hard-light', 'Luz fuerte'], ['darken', 'Oscurecer'], ['lighten', 'Aclarar'],
+  ['color-dodge', 'Sobreexponer'], ['color-burn', 'Subexponer'], ['difference', 'Diferencia'],
+  ['exclusion', 'Exclusión'], ['hue', 'Tono'], ['saturation', 'Saturación'], ['color', 'Color'],
+  ['luminosity', 'Luminosidad'],
+];
+
+const ALIGN_OPTIONS = [['left', 'Izquierda'], ['center', 'Centro'], ['right', 'Derecha']];
+const WEIGHT_OPTIONS = [[400, 'Normal'], [700, 'Negrita'], [900, 'Extra negrita']];
+
+// Cambia cuando hay que reconstruir el panel.
+function signatureOf(layer) {
+  if (!layer) return 'none';
+  const p = layer.props;
+  return [layer.id, layer.type, layer.locked, p.stops?.length ?? '', p.colors?.length ?? ''].join('|');
 }
 
-function wideRow(label, control) {
-  const id = control.id || uid('prop');
-  control.id = id;
-  return h('div', { class: 'prop-row prop-row-wide' },
-    h('label', { for: id, text: label }),
-    control);
-}
+// createPropsPanel(body, { getLayer(), patch(id, patch, gesture), fonts: [id], getPatterns(): [n] })
+//   -> { update(layer) }
+export function createPropsPanel(body, api) {
+  let signature = null;
+  let syncers = [];
+  let gestureCount = 0;
 
-export function renderProps(body, model, handlers) {
-  const groups = [];
-  const layer = model.layer;
-
-  if (layer) {
-    const nameInput = h('input', {
-      type: 'text',
-      class: 'input',
-      maxlength: 60,
-      autocomplete: 'off',
-      value: layer.name,
-      on: { change: () => handlers.onLayerName(layer.id, nameInput.value) },
+  // Conecta un control: cada 'input' cambia el documento y los de un mismo gesto se deshacen juntos.
+  function bind(control, read, parse, toPatch) {
+    let gesture = null;
+    control.addEventListener('input', () => {
+      const layer = api.getLayer();
+      const value = parse(control);
+      if (!layer || value === null) return;
+      if (gesture === null) {
+        gestureCount += 1;
+        gesture = `props-${gestureCount}`;
+      }
+      api.patch(layer.id, toPatch(value, layer), gesture);
     });
-    const rows = [wideRow('Nombre', nameInput)];
-    rows.push(rangeRow('Opacidad', 0, 100, layer.opacity, '%', value => handlers.onLayerOpacity(layer.id, value)));
-
-    const blendOptions = BLEND_OPTIONS.map(([value, label]) => h('option', {
-      value,
-      text: label,
-      selected: value === layer.blend ? true : undefined,
-    }));
-    const blend = h('select', {
-      class: 'select',
-      on: { change: () => handlers.onLayerBlend(layer.id, blend.value) },
-    }, ...blendOptions);
-    blend.value = layer.blend;
-    rows.push(wideRow('Fusión', blend));
-
-    if (layer.colorToken) {
-      const color = h('input', { type: 'color', value: token(layer.colorToken) });
-      rows.push(wideRow('Color', color));
-    }
-    groups.push(h('section', { class: 'prop-group' }, h('h3', { text: 'Capa' }), ...rows));
+    const end = () => {
+      gesture = null;
+    };
+    control.addEventListener('change', end);
+    control.addEventListener('blur', end);
+    syncers.push((layer) => {
+      const value = String(read(layer));
+      if (control.value !== value && !(control === document.activeElement && String(parse(control)) === value)) {
+        control.value = value;
+      }
+    });
   }
 
-  const tool = model.tool;
-  if (tool) {
-    let rows;
-    if (tool.id === 'brush' || tool.id === 'eraser') {
-      rows = [
-        rangeRow('Tamaño', 1, 400, 48, 'px', () => {}),
-        rangeRow('Dureza', 0, 100, 80, '%', () => {}),
-      ];
-    } else if (tool.id === 'rect' || tool.id === 'ellipse') {
-      rows = [rangeRow('Contorno', 0, 64, 0, 'px', () => {})];
-    } else if (tool.id === 'text') {
-      const font = h('select', { class: 'select' },
-        h('option', { value: 'sans', text: 'Sans' }),
-        h('option', { value: 'serif', text: 'Serif' }),
-        h('option', { value: 'mono', text: 'Monoespaciada' }));
-      rows = [
-        wideRow('Fuente', font),
-        rangeRow('Tamaño', 8, 400, 120, 'px', () => {}),
-      ];
-    } else if (tool.id === 'gradient') {
-      const type = h('select', { class: 'select' },
-        h('option', { value: 'linear', text: 'Lineal' }),
-        h('option', { value: 'radial', text: 'Radial' }));
-      rows = [wideRow('Tipo', type)];
-    } else {
-      rows = [h('p', { class: 'prop-empty', text: 'Esta herramienta no tiene opciones.' })];
-    }
-    groups.push(h('section', { class: 'prop-group' }, h('h3', { text: tool.label }), ...rows));
+  function row(label, control, extra) {
+    control.id = uid('prop');
+    return h('div', { class: extra ? 'prop-row' : 'prop-row prop-row-wide' },
+      h('label', { for: control.id, text: label }), control, extra);
   }
 
-  if (model.symmetry) {
-    const radioRow = (value, label) => h('label', { class: 'check' },
-      h('input', {
-        type: 'radio',
-        name: 'symmetry-dir',
-        value,
-        checked: model.symmetryDir === value ? true : undefined,
-        on: { change: () => handlers.onSymmetryDir(value) },
+  const parseNumber = (min, max) => (control) => {
+    if (control.value.trim() === '') return null;
+    const value = Number(control.value);
+    return Number.isFinite(value) && value >= min && value <= max ? value : null;
+  };
+  const parseText = (control) => control.value;
+  const round = (value) => Math.round(value * 100) / 100;
+  const propPatch = (key) => (value) => ({ props: { [key]: value } });
+
+  function numberField(label, key, { min = -100000, max = 100000, fallback = 0 } = {}) {
+    const input = h('input', { type: 'number', class: 'input', min, max, step: 'any' });
+    bind(input, (layer) => round(layer.props[key] ?? fallback), parseNumber(min, max), propPatch(key));
+    return row(label, input);
+  }
+
+  function pair(...fields) {
+    return h('div', { class: 'prop-pair' }, ...fields);
+  }
+
+  function rangeField(label, { min, max, unit, read, toPatch }) {
+    const input = h('input', { type: 'range', min, max, step: 1 });
+    const output = h('span', { class: 'prop-value' });
+    bind(input, (layer) => Math.round(read(layer)), parseNumber(min, max), toPatch);
+    syncers.push((layer) => {
+      output.textContent = `${Math.round(read(layer))} ${unit}`;
+    });
+    return row(label, input, output);
+  }
+
+  const propRange = (label, key, min, max, unit) =>
+    rangeField(label, { min, max, unit, read: (l) => l.props[key] ?? 0, toPatch: propPatch(key) });
+
+  function selectField(label, options, read, parse, toPatch) {
+    const select = h('select', { class: 'select' },
+      ...options.map(([value, text]) => h('option', { value: String(value), text })));
+    bind(select, read, parse, toPatch);
+    return row(label, select);
+  }
+
+  // Un <input type="color"> no tiene alfa: el sufijo «aa» del color guardado se conserva.
+  function colorInput(read, toPatch) {
+    const input = h('input', { type: 'color' });
+    bind(input, (layer) => read(layer).slice(0, 7).toLowerCase(), parseText,
+      (value, layer) => toPatch(value + read(layer).slice(7), layer));
+    return input;
+  }
+
+  function colorField(label, read, toPatch) {
+    return row(label, colorInput(read, toPatch));
+  }
+
+  function listButton(iconName, label, disabled, onClick) {
+    return h('button', {
+      type: 'button',
+      class: 'btn btn-ghost btn-icon',
+      'aria-label': label,
+      title: label,
+      disabled,
+      on: {
+        click: () => {
+          const layer = api.getLayer();
+          if (layer) onClick(layer);
+        },
+      },
+    }, icon(iconName));
+  }
+
+  function withItem(list, index, item) {
+    const next = list.slice();
+    next[index] = item;
+    return next;
+  }
+
+  function stripeColors(layer) {
+    const count = layer.props.colors.length;
+    const rows = layer.props.colors.map((_, i) => colorField(`Color ${i + 1}`,
+      (l) => l.props.colors[i],
+      (value, l) => ({ props: { colors: withItem(l.props.colors, i, value) } })));
+    return [...rows, h('div', { class: 'prop-actions' },
+      listButton('plus', 'Añadir un color de franja', count >= 4, (l) =>
+        api.patch(l.id, { props: { colors: [...l.props.colors, l.props.colors.at(-1)] } })),
+      listButton('minus', 'Quitar el último color', count <= 1, (l) =>
+        api.patch(l.id, { props: { colors: l.props.colors.slice(0, -1) } })))];
+  }
+
+  function gradientStops(layer) {
+    const count = layer.props.stops.length;
+    const setStop = (l, i, change) => ({ props: { stops: withItem(l.props.stops, i, { ...l.props.stops[i], ...change }) } });
+    const rows = layer.props.stops.map((_, i) => {
+      const color = colorInput((l) => l.props.stops[i].color, (value, l) => setStop(l, i, { color: value }));
+      color.setAttribute('aria-label', `Color de la parada ${i + 1}`);
+      const offset = h('input', { type: 'number', class: 'input', min: 0, max: 100, step: 1 });
+      offset.setAttribute('aria-label', `Posición de la parada ${i + 1}, en %`);
+      bind(offset, (l) => Math.round(l.props.stops[i].offset * 100), parseNumber(0, 100),
+        (value, l) => setStop(l, i, { offset: value / 100 }));
+      return h('div', { class: 'prop-stop' },
+        color, offset, h('span', { class: 'prop-value', text: '%' }),
+        listButton('trash', `Quitar la parada ${i + 1}`, count <= 2, (l) =>
+          api.patch(l.id, { props: { stops: l.props.stops.filter((__, j) => j !== i) } })));
+    });
+    return [...rows, h('div', { class: 'prop-actions' },
+      listButton('plus', 'Añadir una parada', count >= 8, (l) =>
+        api.patch(l.id, { props: { stops: [...l.props.stops, { ...l.props.stops.at(-1) }] } })))];
+  }
+
+  const oneColor = () => colorField('Color', (l) => l.props.color, (value) => ({ props: { color: value } }));
+  const rotation = () => propRange('Giro', 'rotation', -180, 180, '°');
+
+  const builders = new Map([
+    ['fill', () => [oneColor()]],
+    ['rect', () => [
+      oneColor(),
+      pair(numberField('X', 'x'), numberField('Y', 'y')),
+      pair(numberField('Ancho', 'w', { min: 0 }), numberField('Alto', 'h', { min: 0 })),
+      rotation(),
+      propRange('Esquinas', 'radius', 0, 512, 'px'),
+    ]],
+    ['ellipse', () => [
+      oneColor(),
+      pair(numberField('Centro X', 'cx'), numberField('Centro Y', 'cy')),
+      pair(numberField('Radio X', 'rx', { min: 0 }), numberField('Radio Y', 'ry', { min: 0 })),
+      rotation(),
+    ]],
+    ['stripes', (layer) => [
+      propRange('Ángulo', 'angle', -180, 180, '°'),
+      propRange('Grosor', 'width', 1, 512, 'px'),
+      propRange('Hueco', 'gap', 0, 1024, 'px'),
+      propRange('Posición', 'offset', 0, 2048, 'px'),
+      ...stripeColors(layer),
+    ]],
+    ['gradient', (layer) => [
+      pair(numberField('Inicio X', 'x0'), numberField('Inicio Y', 'y0')),
+      pair(numberField('Fin X', 'x1'), numberField('Fin Y', 'y1')),
+      ...gradientStops(layer),
+    ]],
+    ['text', () => {
+      const text = h('input', { type: 'text', class: 'input', maxlength: 200, autocomplete: 'off' });
+      bind(text, (l) => l.props.text, parseText, propPatch('text'));
+      return [
+        row('Texto', text),
+        selectField('Fuente', api.fonts.map((id) => [id, id]), (l) => l.props.font, parseText, propPatch('font')),
+        selectField('Grosor', WEIGHT_OPTIONS, (l) => l.props.weight, (c) => Number(c.value), propPatch('weight')),
+        selectField('Alineación', ALIGN_OPTIONS, (l) => l.props.align, parseText, propPatch('align')),
+        propRange('Tamaño', 'size', 8, 1024, 'px'),
+        oneColor(),
+        pair(numberField('X', 'x'), numberField('Y', 'y')),
+        rotation(),
+      ];
+    }],
+    ['image', () => [
+      pair(numberField('X', 'x'), numberField('Y', 'y')),
+      pair(numberField('Ancho', 'w', { min: 0 }), numberField('Alto', 'h', { min: 0 })),
+      rotation(),
+    ]],
+    ['pattern', () => [
+      selectField('Patrón', api.getPatterns().map((n) => [n, `Patrón ${String(n).padStart(3, '0')}`]),
+        (l) => l.props.index, (c) => Number(c.value), propPatch('index')),
+      ...[0, 1, 2].map((i) => colorField(`Color ${i + 1}`,
+        (l) => l.props.colors[i],
+        (value, l) => ({ props: { colors: withItem(l.props.colors, i, value) } }))),
+    ]],
+  ]);
+
+  function build(layer) {
+    syncers = [];
+    if (!layer) {
+      body.replaceChildren(h('p', { class: 'prop-empty', text: 'Selecciona una capa para ver sus propiedades.' }));
+      return;
+    }
+    const name = h('input', { type: 'text', class: 'input', maxlength: 200, autocomplete: 'off' });
+    bind(name, (l) => l.name, parseText, (value) => ({ name: value }));
+    const general = h('fieldset', { class: 'prop-group', disabled: layer.locked },
+      h('legend', { class: 'prop-legend', text: 'Capa' }),
+      row('Nombre', name),
+      rangeField('Opacidad', {
+        min: 0, max: 100, unit: '%', read: (l) => l.opacity * 100, toPatch: (value) => ({ opacity: value / 100 }),
       }),
-      label);
-    groups.push(h('section', { class: 'prop-group' },
-      h('h3', { text: 'Simetría' }),
-      h('div', { class: 'prop-radios', role: 'radiogroup', 'aria-label': 'Sentido de la simetría' },
-        radioRow('lr', 'Izquierda a derecha'),
-        radioRow('rl', 'Derecha a izquierda'))));
+      selectField('Fusión', BLEND_OPTIONS, (l) => l.blend, parseText, (value) => ({ blend: value })));
+
+    const content = builders.get(layer.type)?.(layer) ?? [];
+    const groups = [
+      layer.locked ? h('p', { class: 'prop-empty', text: 'Capa bloqueada. Desbloquéala para editarla.' }) : null,
+      general,
+      content.length
+        ? h('fieldset', { class: 'prop-group', disabled: layer.locked },
+          h('legend', { class: 'prop-legend', text: 'Contenido' }), ...content)
+        : null,
+    ];
+    body.replaceChildren(...groups.filter(Boolean));
   }
 
-  body.replaceChildren(...groups);
+  function update(layer) {
+    const next = signatureOf(layer);
+    if (next !== signature) {
+      signature = next;
+      // Los botones de añadir y quitar reconstruyen el panel: se devuelve el foco al que ocupe su sitio.
+      const focusables = () => [...body.querySelectorAll('button, input, select')];
+      const at = focusables().indexOf(document.activeElement);
+      const label = at >= 0 ? document.activeElement.getAttribute('aria-label') : null;
+      build(layer);
+      if (at >= 0) {
+        const after = focusables();
+        const same = after.find((el) => !el.disabled && label !== null && el.getAttribute('aria-label') === label);
+        (same ?? after[at])?.focus();
+      }
+    }
+    if (layer) for (const sync of syncers) sync(layer);
+  }
+
+  // reset() fuerza la reconstrucción (por ejemplo, al cambiar de coche).
+  return { update, reset: () => { signature = null; } };
 }

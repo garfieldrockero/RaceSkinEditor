@@ -30,7 +30,7 @@
   background: var(--surface-panel);
   border-block-end: 1px solid var(--border);
 }
-.brand { display: flex; align-items: center; gap: var(--sp-2); margin-inline-end: var(--sp-2); font-weight: 600; }
+.brand { display: flex; align-items: center; gap: var(--sp-2); margin-inline-end: var(--sp-2); font-weight: 600; white-space: nowrap; }
 .btn-car { max-inline-size: 240px; }
 .btn-car-name { overflow: hidden; text-overflow: ellipsis; }
 .project-name { inline-size: 200px; }
@@ -70,6 +70,22 @@
 .stage { display: grid; min-block-size: 0; gap: 1px; background: var(--border); }
 .pane { position: relative; min-inline-size: 0; min-block-size: 0; overflow: clip; background: var(--surface-canvas); }
 .pane-canvas { display: block; inline-size: 100%; block-size: 100%; }
+.canvas-2d { cursor: grab; touch-action: none; }
+.canvas-2d.is-dragging { cursor: grabbing; }
+.canvas-2d:focus-visible { outline-offset: -2px; }
+.pane-note, .pane-error {
+  position: absolute;
+  inset-inline: var(--sp-2);
+  z-index: 1;
+  width: fit-content;
+  max-inline-size: calc(100% - 2 * var(--sp-2));
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-sm);
+  background: var(--scrim);
+  font-size: var(--fs-xs);
+}
+.pane-note { inset-block-end: var(--sp-2); color: var(--text-muted); pointer-events: none; }
+.pane-error { inset-block-start: 45%; margin-inline: auto; color: var(--danger); }
 .pane-tag {
   position: absolute;
   inset-block-start: var(--sp-2);
@@ -95,6 +111,7 @@
   display: flex;
   flex-direction: column;
   min-block-size: 0;
+  overflow-y: auto;
   background: var(--surface-panel);
   border-inline-start: 1px solid var(--border);
 }
@@ -170,7 +187,8 @@
 .layer[data-visible="false"] .layer-thumb { opacity: 0.5; }
 
 /* Propiedades */
-#props-panel { flex: none; max-block-size: 46%; }
+#guides { flex: none; }
+#props-panel { flex: 0 1 auto; min-block-size: 140px; max-block-size: 52%; }
 .props-body { display: grid; gap: var(--sp-3); padding: var(--sp-1) var(--sp-3) var(--sp-3); overflow-y: auto; }
 .prop-group { display: grid; gap: var(--sp-2); }
 .prop-group > h3 { color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
@@ -179,6 +197,14 @@
 .prop-row > label { color: var(--text-muted); font-size: var(--fs-xs); }
 .prop-value { color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; text-align: end; }
 .prop-empty { color: var(--text-muted); font-size: var(--fs-xs); }
+.layer-empty { padding: var(--sp-2); }
+.panel-hint { padding: 0 var(--sp-3) var(--sp-1); color: var(--text-muted); font-size: var(--fs-xs); }
+.prop-legend { margin-block-end: var(--sp-2); color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; }
+.prop-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.prop-pair .prop-row-wide { grid-template-columns: auto minmax(0, 1fr); }
+.prop-pair .prop-row > label { min-inline-size: 48px; }
+.prop-stop { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--sp-2); }
+.prop-actions { display: flex; justify-content: flex-end; gap: var(--sp-1); }
 .prop-radios { display: grid; gap: var(--sp-1); }
 
 /* Barra de estado */
@@ -193,6 +219,7 @@
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
+.status-msg.is-error { color: var(--danger); }
 .status-msg { flex: 1; min-inline-size: 0; overflow: hidden; color: var(--text); text-overflow: ellipsis; white-space: nowrap; }
 .zoom { display: flex; align-items: center; gap: var(--sp-1); }
 .zoom output { min-inline-size: 52px; text-align: center; color: var(--text); }
