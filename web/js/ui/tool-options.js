@@ -1,6 +1,7 @@
 // Opciones de la herramienta de pintura activa (pincel, borrador o cuentagotas) en el panel de
 // propiedades.
 import { h, uid } from './dom.js';
+import { colorField } from './color-field.js';
 
 const TITLES = { brush: 'Pincel', eraser: 'Borrador', eyedropper: 'Cuentagotas' };
 
@@ -27,12 +28,10 @@ export function createToolOptions(el, api) {
   }
 
   function color() {
-    const input = h('input', { type: 'color', data: { option: 'color' } });
-    input.addEventListener('input', () => api.set({ color: input.value }));
-    syncers.push((options) => {
-      if (input.value !== options.color) input.value = options.color;
-    });
-    return row('Color', input);
+    const field = colorField({ label: 'Color', onInput: (value) => api.set({ color: value }) });
+    field.element.querySelector('input[type="color"]').dataset.option = 'color';
+    syncers.push((options) => field.set(options.color));
+    return field.element;
   }
 
   function mirror() {

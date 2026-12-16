@@ -8,7 +8,7 @@ import { createTextMeasurer } from './editor/hittest.js';
 import { createViewer } from './viewer/viewer.js';
 import { decodeTGA, encodeTGA } from './io/tga.js';
 import { encodeZip } from './io/zip.js';
-import { exportNames, readFile, saveBytes } from './io/files.js';
+import { exportNames, readFile, saveBytes, saveFiles } from './io/files.js';
 import { packProject, unpackProject } from './io/project.js';
 import { openAutosave } from './io/autosave.js';
 import { createDocCodec, recoverDocument, sameLayers, projectFileName } from './editor/document-io.js';
@@ -28,15 +28,20 @@ import { bindViewport, setViewMode } from './ui/viewport.js';
 import { renderStatus } from './ui/statusbar.js';
 import { bindDialogs, bindExport, bindImport, confirmDialog, fillCarList } from './ui/dialogs.js';
 import { setText, token } from './ui/dom.js';
+import { createAlerts } from './ui/alerts.js';
+import { rangeNumber } from './ui/range-number.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
 // En el spec los canales son metal (R), rugosidad (G) y barniz (B).
 const SPEC_COLORS = ['#cc3300', '#00b400', '#00ffff'];
 const ADDABLE = ['fill', 'rect', 'ellipse', 'stripes', 'gradient', 'text', 'pattern', 'image'];
-const DEFAULT_NAME = 'Livery sin título';
+const DEFAULT_NAME = 'Diseño sin título';
+const OLD_DEFAULT_NAME = 'Livery sin título'; // nombre por defecto de versiones anteriores, ya recordado
 const MAX_TGA_BYTES = 4096 * 4096 * 4 + 1024;
 const MAX_PROJECT_BYTES = 260 * 1024 * 1024; // algo más que el total que admite unpackProject
+const GUIDE_ALPHA = 35; // %, opacidad de las guías si no se ha elegido otra
+const MODE_KEYS = { 1: '3d', 2: '2d', 3: 'split' };
 
 const viewport = document.getElementById('viewport');
 const statusbar = document.getElementById('statusbar');
@@ -60,6 +65,12 @@ const importDialog = document.getElementById('dlg-import');
 const confirmBox = document.getElementById('dlg-confirm');
 const importButton = document.querySelector('[data-open-dialog="dlg-import"]');
 const saveButton = document.querySelector('[data-action="save"]');
+const openButton = document.querySelector('[data-action="open"]');
+const projectInput = document.getElementById('project-file');
+const emptyPanel = document.querySelector('[data-field="empty-paint"]');
+const guidesMenu = document.getElementById('guides-menu');
+const guidesButton = document.querySelector('[data-action="guides"]');
+const alerts = createAlerts(document.querySelector('[data-field="alerts"]'));
 const nameInput = document.getElementById('project-name');
 const autosaveNote = document.querySelector('[data-field="autosave"]');
 const undoButton = document.querySelector('[data-action="undo"]');
@@ -78,7 +89,9 @@ let loadToken = 0;
 let assetCount = 0;
 let composed = { paint: null, spec: null };
 let toolId = 'select';
-const guideState = new Map([['wire', true], ['numbers', true]]);
+const guideState = new Map([['wire', true]]);
+let guideAlpha = GUIDE_ALPHA;
+let exportForm = null;
 const codec = createDocCodec();
 let autosaveStore = null;
 let autosaver = null; // null sin IndexedDB
@@ -100,6 +113,7 @@ function say(message) {
 
 function fail(message) {
   app.errors.push(message);
+  alerts.push(message);
   renderStatus(statusbar, { message, error: true });
 }
 
@@ -229,7 +243,7 @@ async function addImage(file) {
     if (token !== loadToken) return;
     say(`Imagen añadida: ${placeImage(image, file.name)}`);
   } catch (e) {
-    fail(e.message);
+    fail(`No se pudo añadir «${file.name}»: ${e.message}`);
   }
 }
 
@@ -387,6 +401,8 @@ function renderPanels() {
   layerButtons.get('up').disabled = !layer || index === list.length - 1;
   layerButtons.get('down').disabled = !layer || index === 0;
   layerButtons.get('delete').disabled = !layer || layer.locked;
+  emptyPanel.hidden = !(state.target === 'paint' && state.doc.layers.length === 0);
+  emptyPanel.querySelector('[data-empty="design"]').disabled = !template.patterns.length;
   undoButton.disabled = !store.canUndo();
   redoButton.disabled = !store.canRedo();
   for (const btn of mapButtons) btn.setAttribute('aria-pressed', String(btn.dataset.map === state.target));
@@ -450,7 +466,6 @@ const transformTool = createTransformTool({
 
 const TOOL_HINTS = {
   select: 'Seleccionar: clic en una capa; arrastra para moverla, o usa las asas para escalar y girar.',
-  move: 'Mover: arrastra desde cualquier punto para mover la capa seleccionada.',
   pan: 'Mover la vista: arrastra para desplazar la plantilla.',
   brush: 'Pincel: pinta en la plantilla o sobre el coche. Fuera del coche, arrastrar gira la cámara.',
   eraser: 'Borrador: borra en la capa de pintura a mano seleccionada, en la plantilla o sobre el coche.',
@@ -510,7 +525,7 @@ const view2d = createView2D(canvas2d, {
       const file = template.fileOf(guide.id);
       if (!file || !guideState.get(guide.id)) continue;
       const image = template.get(file);
-      if (image) overlays.push({ image, alpha: guide.alpha });
+      if (image) overlays.push({ image, alpha: guideAlpha / 100 });
     }
     return { size: car.paintSize, source: compositors[store.getState().target].canvas, overlays };
   },
@@ -522,6 +537,11 @@ const view2d = createView2D(canvas2d, {
 // ---------- Proyecto y autoguardado ----------
 
 const livery = () => nameInput.value.trim() || DEFAULT_NAME;
+
+function recalledName(key) {
+  const name = recall(`name.${key}`).slice(0, 60);
+  return !name || name === OLD_DEFAULT_NAME ? DEFAULT_NAME : name;
+}
 
 function setLivery(name) {
   nameInput.value = name.slice(0, 60) || DEFAULT_NAME;
@@ -647,6 +667,7 @@ async function openProject(file) {
   }))) return false;
 
   app.errors.length = 0;
+  alerts.clear();
   const name = file.name.replace(/\.skinproj$/i, '');
   if (!(await openCar(entry, doc))) throw new Error('no se pudo cargar el coche del proyecto.');
   setLivery(name);
@@ -677,7 +698,7 @@ async function onImport(file, mode) {
   try {
     return await (mode === 'project' ? openProject(file) : importImage(file, mode));
   } catch (e) {
-    fail(e.message);
+    fail(`No se pudo ${mode === 'project' ? 'abrir el proyecto' : 'importar'}: ${e.message}`);
     throw e;
   }
 }
@@ -691,6 +712,7 @@ async function changeCar(entry) {
     accept: 'Cambiar y descartar',
   }))) return;
   app.errors.length = 0;
+  alerts.clear();
   openCar(entry);
 }
 
@@ -710,6 +732,7 @@ function setBusy(busy) {
   toolbar.inert = busy;
   exportButton.disabled = busy;
   importButton.disabled = busy;
+  openButton.disabled = busy;
   saveButton.disabled = busy;
   viewport.setAttribute('aria-busy', String(busy));
 }
@@ -733,6 +756,7 @@ function defaultDoc(entry, patterns) {
 // Devuelve true si el documento ha quedado puesto.
 async function openCar(entry, incoming = null) {
   const token = ++loadToken;
+  const errorsBefore = app.errors.length;
   app.ready = false;
   setBusy(true);
   paintTool.cancel();
@@ -765,15 +789,14 @@ async function openCar(entry, incoming = null) {
     // Lo recuperado cuenta como sin guardar si no es el diseño de partida.
     savedDoc = recovered ? createStore(fresh).getState().doc : store.getState().doc;
     if (incoming) autosaver?.schedule(entry.key, store.getState().doc);
-    nameInput.value = recall(`name.${entry.key}`).slice(0, 60) || DEFAULT_NAME;
+    nameInput.value = recalledName(entry.key);
     toolOptions.show(toolId);
     renderPanels();
     compose();
     view2d.fit();
     renderGuideButtons();
     setText(document, 'car-name', entry.name);
-    setText(document, 'export-folder', entry.paintFolder ? `Documentos/iRacing/paint/${entry.paintFolder}/` : '');
-    for (const el of exportDialog.querySelectorAll('[data-folder]')) el.hidden = !entry.paintFolder;
+    exportForm.reset(recall(`ownNumber.${entry.key}`) === '1');
     renderStatus(statusbar, { size: { w: entry.paintSize, h: entry.paintSize } });
     remember('car', entry.key);
     app.car = entry.key;
@@ -799,7 +822,7 @@ async function openCar(entry, incoming = null) {
     }
     app.ready = true;
     setBusy(false);
-    if (!app.errors.length) say(recovered ? recoveredMessage(recovered.savedAt) : `${entry.name}: listo`);
+    if (app.errors.length === errorsBefore) say(recovered ? recoveredMessage(recovered.savedAt) : `${entry.name}: listo`);
     return true;
   } catch (e) {
     if (token !== loadToken) return false;
@@ -868,28 +891,51 @@ async function verifyExport(target) {
   return { target, bytes: bytes.length, width: back.width, height: back.height, alpha, different };
 }
 
-async function onExport(kind, customerId) {
+// Carpeta de pintura de iRacing en Windows, o null si no se conoce la del coche.
+function paintPath(entry) {
+  return entry.paintFolder ? `Documentos\\iRacing\\paint\\${entry.paintFolder}\\` : null;
+}
+
+async function exportFiles(names) {
+  return [
+    { name: names.paint, bytes: await tgaBytes('paint'), mime: 'image/x-tga' },
+    { name: names.spec, bytes: await tgaBytes('spec'), mime: 'image/x-tga' },
+  ];
+}
+
+// Sin ningún await antes de saveFiles: el selector de carpeta necesita la activación del clic.
+async function onExport(kind, customerId, ownNumber) {
   if (!app.ready) throw new Error('el coche todavía se está cargando.');
-  const names = exportNames(customerId);
+  const names = exportNames(customerId, { ownNumber });
+  const path = paintPath(car);
+  const where = path ?? 'la carpeta de tu coche, dentro de Documentos\\iRacing\\paint\\';
   remember('customer', customerId);
-  let name;
-  let bytes;
-  let mime = 'image/x-tga';
+  let message;
+  let saved;
   if (kind === 'zip') {
-    name = `skin_${car.key}_${customerId}.zip`;
-    mime = 'application/zip';
-    bytes = encodeZip([
-      { name: names.paint, data: await tgaBytes('paint') },
-      { name: names.spec, data: await tgaBytes('spec') },
-    ]);
+    const name = `skin_${car.key}_${customerId}.zip`;
+    const entries = (await exportFiles(names)).map((file) => ({ name: file.name, data: file.bytes }));
+    saved = await saveBytes(name, encodeZip(entries), 'application/zip');
+    message = `ZIP guardado: ${name}. Para probarlo, copia sus 2 ficheros a ${where} y pulsa Ctrl+R en el simulador.`;
   } else {
-    name = names[kind];
-    bytes = await tgaBytes(kind);
+    const result = await saveFiles(() => exportFiles(names), {
+      confirmOverwrite: (existing) => confirmDialog(confirmBox, {
+        title: 'Sobrescribir ficheros',
+        message: `En la carpeta elegida ya existe: ${existing.join(', ')}. ¿Sustituirlo?`,
+        accept: 'Sustituir',
+      }),
+    });
+    saved = result.saved;
+    message = result.how === 'directory'
+      ? `Guardados en la carpeta elegida. Comprueba que es ${where} y pulsa Ctrl+R en el simulador.`
+      : `Copia estos 2 ficheros a ${where} y pulsa Ctrl+R en el simulador.`;
   }
-  const saved = await saveBytes(name, bytes, mime);
-  const message = saved ? `Exportado: ${name}` : 'Exportación cancelada';
-  say(message);
-  return message;
+  if (!saved) {
+    say('Exportación cancelada');
+    return { message: 'Exportación cancelada', path: null };
+  }
+  say(kind === 'zip' ? 'Exportado el ZIP' : `Exportado: ${names.paint} y ${names.spec}`);
+  return { message, path };
 }
 
 // ---------- Arranque ----------
@@ -936,16 +982,60 @@ function onKey(event) {
   }
   const tool = TOOLS.find((item) => item.kind === 'add' && item.key.toLowerCase() === key);
   if (tool && !event.repeat) {
-    addLayer(tool.id);
+    addFromToolbar(tool.id);
     event.preventDefault();
     return;
   }
-  const mode = { 1: '3d', 2: '2d', 3: 'split' }[key];
-  if (mode) setViewMode(viewport, mode);
+  if (Object.hasOwn(MODE_KEYS, key)) setViewMode(viewport, MODE_KEYS[key]);
+}
+
+// Logo, número y texto añaden de momento una capa de imagen o de texto.
+const TOOL_LAYERS = new Map([['logo', 'image'], ['number', 'text']]);
+const addFromToolbar = (id) => addLayer(TOOL_LAYERS.get(id) ?? id);
+
+// Menú «Guías»: popover nativo colocado bajo su botón, con la opacidad común a todas.
+function bindGuidesMenu() {
+  const stored = Number(recall('guide-alpha'));
+  if (stored >= 10 && stored <= 100) guideAlpha = stored;
+  const opacity = rangeNumber({
+    label: 'Opacidad de las guías', min: 10, max: 100, unit: '%',
+    onInput: (value) => {
+      guideAlpha = value;
+      view2d.requestDraw();
+    },
+    onCommit: () => remember('guide-alpha', String(guideAlpha)),
+  });
+  opacity.set(guideAlpha);
+  guidesMenu.querySelector('[data-field="guide-opacity"]').replaceChildren(opacity.element);
+  guidesMenu.addEventListener('beforetoggle', (event) => {
+    if (event.newState !== 'open') return;
+    const rect = guidesButton.getBoundingClientRect();
+    guidesMenu.style.setProperty('top', `${rect.bottom + 4}px`);
+    guidesMenu.style.setProperty('right', `${window.innerWidth - rect.right}px`);
+  });
+}
+
+function bindEmptyPanel() {
+  emptyPanel.querySelector('[data-empty="design"]').addEventListener('click', () => addLayer('pattern'));
+  emptyPanel.querySelector('[data-empty="background"]').addEventListener('click', () => addLayer('fill'));
+}
+
+function bindOpenProject() {
+  openButton.addEventListener('click', () => {
+    projectInput.value = '';
+    projectInput.click();
+  });
+  projectInput.addEventListener('change', () => {
+    const file = projectInput.files[0];
+    if (file) onImport(file, 'project').catch(() => {}); // onImport ya lo ha avisado
+  });
 }
 
 function bindUi() {
-  renderToolbar(toolbar, { onAdd: addLayer, onMode: setTool, onSymmetry: toggleSymmetry });
+  renderToolbar(toolbar, { onAdd: addFromToolbar, onMode: setTool, onSymmetry: toggleSymmetry });
+  bindGuidesMenu();
+  bindEmptyPanel();
+  bindOpenProject();
   bindPaint3d(pane3d, canvas3d, { getViewer: () => viewer, paint: paintTool });
   bindAddMenu(document.getElementById('add-menu'), layerButtons.get('add'),
     ADDABLE.map((type) => [type, type === 'image' ? 'Imagen (PNG o JPG)…' : LAYER_TYPE_NAMES.get(type)]),
@@ -970,7 +1060,13 @@ function bindUi() {
   document.addEventListener('keydown', onKey);
 
   bindDialogs(document);
-  bindExport(exportDialog, { initialId: recall('customer'), onExport });
+  exportForm = bindExport(exportDialog, {
+    initialId: recall('customer'),
+    onExport,
+    onOwnNumber: (on) => {
+      if (car) remember(`ownNumber.${car.key}`, on ? '1' : '0');
+    },
+  });
   bindImport(importDialog, { onImport });
   saveButton.addEventListener('click', saveProject);
   nameInput.addEventListener('change', () => {

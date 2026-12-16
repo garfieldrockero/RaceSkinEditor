@@ -1,6 +1,7 @@
 // Panel de propiedades. Se construye una vez por capa y después solo se sincronizan los valores,
 // para no destruir un control mientras se arrastra.
 import { h, icon, uid } from './dom.js';
+import { colorField } from './color-field.js';
 
 export const BLEND_OPTIONS = [
   ['source-over', 'Normal'], ['multiply', 'Multiplicar'], ['screen', 'Trama'], ['overlay', 'Superponer'],
@@ -26,6 +27,7 @@ export function createPropsPanel(body, api) {
   let signature = null;
   let syncers = [];
   let gestureCount = 0;
+  let moreOpen = false; // se recuerda al cambiar de capa
 
   // Conecta un control: cada 'input' cambia el documento y los de un mismo gesto se deshacen juntos.
   function bind(control, read, parse, toPatch) {
@@ -98,16 +100,28 @@ export function createPropsPanel(body, api) {
     return row(label, select);
   }
 
-  // Un <input type="color"> no tiene alfa: el sufijo «aa» del color guardado se conserva.
-  function colorInput(read, toPatch) {
-    const input = h('input', { type: 'color' });
-    bind(input, (layer) => read(layer).slice(0, 7).toLowerCase(), parseText,
-      (value, layer) => toPatch(value + read(layer).slice(7), layer));
-    return input;
-  }
-
-  function colorField(label, read, toPatch) {
-    return row(label, colorInput(read, toPatch));
+  // El campo de color no tiene alfa: el sufijo «aa» del color guardado se conserva.
+  function colorRow(label, read, toPatch) {
+    let gesture = null;
+    const end = () => {
+      gesture = null;
+    };
+    const field = colorField({
+      label,
+      onInput: (color) => {
+        const layer = api.getLayer();
+        if (!layer) return;
+        if (gesture === null) {
+          gestureCount += 1;
+          gesture = `props-${gestureCount}`;
+        }
+        api.patch(layer.id, toPatch(color + read(layer).slice(7), layer), gesture);
+      },
+      onCommit: end,
+    });
+    field.element.addEventListener('focusout', end);
+    syncers.push((layer) => field.set(read(layer).slice(0, 7)));
+    return field.element;
   }
 
   function listButton(iconName, label, disabled, onClick) {
@@ -134,7 +148,7 @@ export function createPropsPanel(body, api) {
 
   function stripeColors(layer) {
     const count = layer.props.colors.length;
-    const rows = layer.props.colors.map((_, i) => colorField(`Color ${i + 1}`,
+    const rows = layer.props.colors.map((_, i) => colorRow(`Color ${i + 1}`,
       (l) => l.props.colors[i],
       (value, l) => ({ props: { colors: withItem(l.props.colors, i, value) } })));
     return [...rows, h('div', { class: 'prop-actions' },
@@ -148,8 +162,8 @@ export function createPropsPanel(body, api) {
     const count = layer.props.stops.length;
     const setStop = (l, i, change) => ({ props: { stops: withItem(l.props.stops, i, { ...l.props.stops[i], ...change }) } });
     const rows = layer.props.stops.map((_, i) => {
-      const color = colorInput((l) => l.props.stops[i].color, (value, l) => setStop(l, i, { color: value }));
-      color.setAttribute('aria-label', `Color de la parada ${i + 1}`);
+      const color = colorRow(`Color de la parada ${i + 1}`,
+        (l) => l.props.stops[i].color, (value, l) => setStop(l, i, { color: value }));
       const offset = h('input', { type: 'number', class: 'input', min: 0, max: 100, step: 1 });
       offset.setAttribute('aria-label', `Posición de la parada ${i + 1}, en %`);
       bind(offset, (l) => Math.round(l.props.stops[i].offset * 100), parseNumber(0, 100),
@@ -164,7 +178,7 @@ export function createPropsPanel(body, api) {
         api.patch(l.id, { props: { stops: [...l.props.stops, { ...l.props.stops.at(-1) }] } })))];
   }
 
-  const oneColor = () => colorField('Color', (l) => l.props.color, (value) => ({ props: { color: value } }));
+  const oneColor = () => colorRow('Color', (l) => l.props.color, (value) => ({ props: { color: value } }));
   const rotation = () => propRange('Giro', 'rotation', -180, 180, '°');
 
   const builders = new Map([
@@ -216,7 +230,7 @@ export function createPropsPanel(body, api) {
     ['pattern', () => [
       selectField('Patrón', api.getPatterns().map((n) => [n, `Patrón ${String(n).padStart(3, '0')}`]),
         (l) => l.props.index, (c) => Number(c.value), propPatch('index')),
-      ...[0, 1, 2].map((i) => colorField(`Color ${i + 1}`,
+      ...[0, 1, 2].map((i) => colorRow(`Color ${i + 1}`,
         (l) => l.props.colors[i],
         (value, l) => ({ props: { colors: withItem(l.props.colors, i, value) } }))),
     ]],
@@ -236,16 +250,22 @@ export function createPropsPanel(body, api) {
       rangeField('Opacidad', {
         min: 0, max: 100, unit: '%', read: (l) => l.opacity * 100, toPatch: (value) => ({ opacity: value / 100 }),
       }),
-      selectField('Fusión', BLEND_OPTIONS, (l) => l.blend, parseText, (value) => ({ blend: value })));
+      h('details', { class: 'prop-more', open: moreOpen },
+        h('summary', { text: 'Más opciones' }),
+        h('div', { class: 'prop-more-body' },
+          selectField('Fusión', BLEND_OPTIONS, (l) => l.blend, parseText, (value) => ({ blend: value })))));
+    general.querySelector('details').addEventListener('toggle', (event) => {
+      moreOpen = event.target.open;
+    });
 
     const content = builders.get(layer.type)?.(layer) ?? [];
     const groups = [
       layer.locked ? h('p', { class: 'prop-empty', text: 'Capa bloqueada. Desbloquéala para editarla.' }) : null,
-      general,
       content.length
         ? h('fieldset', { class: 'prop-group', disabled: layer.locked },
           h('legend', { class: 'prop-legend', text: 'Contenido' }), ...content)
         : null,
+      general,
     ];
     body.replaceChildren(...groups.filter(Boolean));
   }

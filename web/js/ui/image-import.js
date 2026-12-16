@@ -1,6 +1,7 @@
 // Lee un PNG o JPG del usuario. Las dimensiones se comprueban en la cabecera antes de decodificar.
 
 import { readFile } from '../io/files.js';
+import { checkImageBytes } from '../io/image-check.js';
 
 export const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 export const MAX_IMAGE_SIDE = 4096;
@@ -47,6 +48,8 @@ export async function readImage(file) {
   if (width < 1 || height < 1 || width > MAX_IMAGE_SIDE || height > MAX_IMAGE_SIDE) {
     throw new Error(`La imagen mide ${width} × ${height} px y el máximo es ${MAX_IMAGE_SIDE} px por lado.`);
   }
+  // Un fichero cortado se dibuja a medias sin avisar: se comprueba entero antes de decodificar.
+  checkImageBytes(new Uint8Array(buffer));
   try {
     return await createImageBitmap(new Blob([buffer], { type }));
   } catch (cause) {

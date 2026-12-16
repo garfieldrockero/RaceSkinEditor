@@ -1,13 +1,13 @@
 import { h, icon, keepFocus } from './dom.js';
 
-// id = clave en manifest.files; alpha = opacidad con la que se superpone en la vista 2D.
+// id = clave en manifest.files. Todas se superponen en la vista 2D con la misma opacidad.
 export const GUIDES = [
-  { id: 'wire', label: 'Wire', icon: 'wire', dot: '--guide-wire', alpha: 0.9 },
-  { id: 'mask', label: 'Máscara', icon: 'mask', dot: '--guide-mask', alpha: 0.55 },
-  { id: 'numbers', label: 'Números', icon: 'hash', dot: '--guide-numbers', alpha: 0.85 },
-  { id: 'sponsors', label: 'Patrocinadores', icon: 'sponsor', dot: '--guide-sponsors', alpha: 0.85 },
-  { id: 'mandatory', label: 'Obligatorio', icon: 'flag', dot: '--guide-mandatory', alpha: 1 },
-  { id: 'decal', label: 'Adhesivos', icon: 'image', dot: '--guide-decal', alpha: 1 },
+  { id: 'wire', label: 'Contornos', icon: 'wire', dot: '--guide-wire' },
+  { id: 'mask', label: 'Máscara', icon: 'mask', dot: '--guide-mask' },
+  { id: 'numbers', label: 'Números', icon: 'hash', dot: '--guide-numbers' },
+  { id: 'sponsors', label: 'Patrocinadores', icon: 'sponsor', dot: '--guide-sponsors' },
+  { id: 'mandatory', label: 'Obligatorio', icon: 'flag', dot: '--guide-mandatory' },
+  { id: 'decal', label: 'Adhesivos', icon: 'image', dot: '--guide-decal' },
 ];
 
 // renderGuides(el, guides, onToggle)

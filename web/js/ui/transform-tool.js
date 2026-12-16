@@ -1,4 +1,4 @@
-// Herramientas «Seleccionar» y «Mover» sobre la vista 2D: enlaza el puntero y el teclado con
+// Herramienta «Seleccionar» sobre la vista 2D: enlaza el puntero y el teclado con
 // editor/hittest.js y editor/transform.js, y dibuja la caja de selección (que no va al TGA).
 
 import { layerBox, containsPoint, hitTest, rotateVec } from '../editor/hittest.js';
@@ -18,7 +18,7 @@ const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], Arrow
 //     isReady(), getLayers() (de abajo arriba), getSelected(), getAssets(),
 //     select(id|null), patch(id, props, gesture) -> boolean, undo(), say(message), measureText(props),
 //   }
-//   tool: 'select' | 'move' | 'pan'
+//   tool: 'select' | 'pan'
 //   view = { toDoc(sx, sy) -> {x, y}, toScreen(x, y) -> {x, y}, scale() }
 export function createTransformTool(api) {
   let tool = 'select';
@@ -121,10 +121,6 @@ export function createTransformTool(api) {
     const hit = hitTest(api.getLayers(), point.x, point.y, context());
     const selected = api.getSelected();
 
-    if (tool === 'move' && movable(selected)) {
-      // «Mover» arrastra la capa seleccionada desde cualquier punto; un clic elige otra.
-      return { ...moveGesture(selected, point), click: () => hit && api.select(hit.id) };
-    }
     if (hit) {
       if (hit.id !== selected?.id) api.select(hit.id);
       return hit.locked ? lockedGesture(hit) : moveGesture(hit, point);
@@ -144,7 +140,6 @@ export function createTransformTool(api) {
       const step = Math.round(angle / (Math.PI / 4));
       return RESIZE_CURSORS[((step % 4) + 4) % 4];
     }
-    if (tool === 'move' && movable(api.getSelected())) return 'move';
     const hit = hitTest(api.getLayers(), point.x, point.y, context());
     if (!hit) return 'default';
     return hit.locked ? 'not-allowed' : 'move';

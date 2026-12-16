@@ -27,14 +27,20 @@ export function bindDialogs(root) {
   }
 }
 
-// bindExport(dialog, { initialId, onExport(kind, id) -> Promise<string> })
-//   kind: 'paint' | 'spec' | 'zip'. onExport devuelve el mensaje de resultado.
-export function bindExport(dialog, { initialId, onExport }) {
+// bindExport(dialog, { initialId, onExport(kind, id, ownNumber), onOwnNumber(checked) })
+//   kind: 'tga' | 'zip'. onExport -> Promise<{ message, path: string|null }>; se llama sin esperas previas
+//   porque el selector de carpeta necesita la activación del clic.
+//   -> { reset(ownNumber) }  (al abrir un coche)
+export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
   const input = dialog.querySelector('#export-customer');
+  const own = dialog.querySelector('#export-own-number');
   const error = dialog.querySelector('#export-customer-error');
   const paintOut = dialog.querySelector('[data-field="export-paint"]');
   const specOut = dialog.querySelector('[data-field="export-spec"]');
   const status = dialog.querySelector('[data-field="export-status"]');
+  const pathBox = dialog.querySelector('[data-field="export-path-box"]');
+  const pathOut = dialog.querySelector('[data-field="export-path"]');
+  const copy = dialog.querySelector('[data-action="copy-path"]');
   const buttons = dialog.querySelectorAll('[data-export-action]');
   let busy = false;
 
@@ -45,26 +51,52 @@ export function bindExport(dialog, { initialId, onExport }) {
     if (wrong) input.setAttribute('aria-invalid', 'true');
     else input.removeAttribute('aria-invalid');
     error.hidden = !wrong;
-    const names = valid ? exportNames(value) : { paint: 'car_<id>.tga', spec: 'car_spec_<id>.tga' };
+    const ownNumber = own.checked;
+    const names = valid
+      ? exportNames(value, { ownNumber })
+      : { paint: `${ownNumber ? 'car_num' : 'car'}_<id>.tga`, spec: 'car_spec_<id>.tga' };
     paintOut.textContent = names.paint;
     specOut.textContent = names.spec;
     for (const btn of buttons) btn.disabled = busy || !valid;
   };
 
+  const clearResult = () => {
+    status.textContent = '';
+    pathBox.hidden = true;
+  };
+
   input.value = /^[0-9]{1,9}$/.test(initialId) ? initialId : '';
   input.addEventListener('input', () => {
-    status.textContent = '';
+    clearResult();
+    sync();
+  });
+  own.addEventListener('change', () => {
+    onOwnNumber?.(own.checked);
+    clearResult();
     sync();
   });
   sync();
 
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(pathOut.textContent);
+      status.textContent = 'Ruta copiada.';
+    } catch (_e) {
+      status.textContent = 'Selecciona la ruta y cópiala.';
+    }
+  });
+
   for (const btn of buttons) {
     btn.addEventListener('click', async () => {
       busy = true;
+      clearResult();
       status.textContent = 'Exportando…';
       sync();
       try {
-        status.textContent = await onExport(btn.dataset.exportAction, input.value);
+        const result = await onExport(btn.dataset.exportAction, input.value, own.checked);
+        status.textContent = result.message;
+        pathOut.textContent = result.path ?? '';
+        pathBox.hidden = !result.path;
       } catch (e) {
         status.textContent = `No se pudo exportar: ${e.message}`;
       } finally {
@@ -73,6 +105,14 @@ export function bindExport(dialog, { initialId, onExport }) {
       }
     });
   }
+
+  return {
+    reset(ownNumber) {
+      own.checked = Boolean(ownNumber);
+      clearResult();
+      sync();
+    },
+  };
 }
 
 // confirmDialog(dialog, { title, message, accept }) -> Promise<boolean>. Cerrar de cualquier otra forma
