@@ -1,0 +1,169 @@
+// Pruebas de web/js/io/autosave.js: autoguardado en IndexedDB.
+
+import { test, assert, assertEqual, assertDeepEqual, assertRejects } from './runner.js';
+import { openAutosave } from '../io/autosave.js';
+
+// ---------------------------------------------------------------- utilidades
+
+let dbCounter = 0;
+
+function uniqueDbName() {
+  dbCounter += 1;
+  return `test-autosave-${Date.now()}-${dbCounter}`;
+}
+
+function pngBytes(w = 4, h = 4) {
+  const out = new Uint8Array(33);
+  out.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52], 0);
+  out.set([(w >>> 24) & 255, (w >>> 16) & 255, (w >>> 8) & 255, w & 255], 16);
+  out.set([(h >>> 24) & 255, (h >>> 16) & 255, (h >>> 8) & 255, h & 255], 20);
+  out.set([8, 6, 0, 0, 0], 24);
+  return out;
+}
+
+function makeProject() {
+  return {
+    format: 'skinsiracing-project',
+    version: 1,
+    car: 'mx52016',
+    size: 2048,
+    layers: [
+      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, props: { color: '#c00000' } },
+      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, props: { asset: 'a1', x: 10, y: 20 } },
+    ],
+    spec: { layers: [] },
+    assets: { a1: { mime: 'image/png', name: 'logo.png' } },
+  };
+}
+
+/** Conexión directa a IndexedDB para escribir registros a mano en las pruebas. */
+function rawOpen(dbName) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(dbName);
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+function rawPut(db, record) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readwrite');
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error ?? new Error('transacción abortada'));
+    tx.onerror = () => reject(tx.error ?? new Error('error de transacción'));
+    tx.objectStore('projects').put(record);
+  });
+}
+
+function rawGet(db, key) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('projects', 'readonly');
+    const request = tx.objectStore('projects').get(key);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// ---------------------------------------------------------------- pruebas
+
+test('autosave: guardar y cargar devuelve lo mismo', async () => {
+  const store = await openAutosave({ dbName: uniqueDbName() });
+  const project = makeProject();
+  const assets = new Map([['a1', pngBytes(8, 8)]]);
+  await store.save('mx52016', { project, assets });
+  const loaded = await store.load('mx52016');
+  assert(loaded !== null, 'debía existir el registro guardado');
+  assertDeepEqual(loaded.project, project);
+  assertEqual(loaded.assets.size, 1);
+  assertDeepEqual(loaded.assets.get('a1'), pngBytes(8, 8));
+  assert(typeof loaded.savedAt === 'number' && loaded.savedAt > 0, 'savedAt debe ser una fecha válida');
+  assertEqual(await store.load('no-existe'), null);
+});
+
+test('autosave: list y remove', async () => {
+  const store = await openAutosave({ dbName: uniqueDbName() });
+  const project = makeProject();
+  const assets = new Map([['a1', pngBytes(8, 8)]]);
+  await store.save('uno', { project, assets });
+  await store.save('dos', { project: { ...project, car: 'toyotagr86' }, assets });
+  const items = await store.list();
+  assertEqual(items.length, 2);
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  assertEqual(byKey.get('uno').car, 'mx52016');
+  assertEqual(byKey.get('dos').car, 'toyotagr86');
+  for (const item of items) {
+    assertDeepEqual(Object.keys(item).sort(), ['bytes', 'car', 'key', 'savedAt']);
+    assert(typeof item.savedAt === 'number' && item.savedAt > 0, 'savedAt');
+    assert(typeof item.bytes === 'number' && item.bytes > 0, 'bytes');
+  }
+  await store.remove('uno');
+  assertEqual(await store.load('uno'), null);
+  assertEqual((await store.list()).length, 1);
+  await store.remove('no-existe');
+});
+
+test('autosave: una clave inválida da error', async () => {
+  const store = await openAutosave({ dbName: uniqueDbName() });
+  const project = makeProject();
+  const assets = new Map([['a1', pngBytes(8, 8)]]);
+  for (const key of ['', 'Mayusculas', 'con espacio', '../ruta', 'a'.repeat(65), 'a/b', null, 42]) {
+    await assertRejects(() => store.save(key, { project, assets }), 'autosave_key');
+  }
+  await assertRejects(() => store.load('MAL'), 'autosave_key');
+  await assertRejects(() => store.remove('MAL'), 'autosave_key');
+  assertEqual((await store.list()).length, 0);
+});
+
+test('autosave: un proyecto inválido no se guarda', async () => {
+  const store = await openAutosave({ dbName: uniqueDbName() });
+  const bad = makeProject();
+  bad.size = 10;
+  await assertRejects(
+    () => store.save('mx52016', { project: bad, assets: new Map([['a1', pngBytes(8, 8)]]) }),
+    'project_invalid',
+  );
+  await assertRejects(
+    () => store.save('mx52016', { project: makeProject(), assets: new Map([['a1', Uint8Array.from([1, 2, 3])]]) }),
+    'project_asset',
+  );
+  assertEqual(await store.load('mx52016'), null);
+  assertEqual((await store.list()).length, 0);
+});
+
+test('autosave: pasarse de maxBytes da autosave_too_big', async () => {
+  const small = await openAutosave({ dbName: uniqueDbName(), maxBytes: 100 });
+  const project = makeProject();
+  const assets = new Map([['a1', pngBytes(8, 8)]]);
+  await assertRejects(() => small.save('mx52016', { project, assets }), 'autosave_too_big');
+  assertEqual(await small.load('mx52016'), null);
+  assertEqual((await small.list()).length, 0);
+  const roomy = await openAutosave({ dbName: uniqueDbName(), maxBytes: 4096 });
+  await roomy.save('mx52016', { project, assets });
+  assert((await roomy.load('mx52016')) !== null, 'con margen suficiente debe guardar');
+});
+
+test('autosave: un registro corrupto da null al cargar y se borra', async () => {
+  const dbName = uniqueDbName();
+  const store = await openAutosave({ dbName });
+  const db = await rawOpen(dbName);
+  const base = {
+    car: 'mx52016',
+    savedAt: Date.now(),
+    bytes: 10,
+    assets: [['a1', pngBytes(8, 8)]],
+  };
+  const badProject = makeProject();
+  badProject.size = 10;
+  await rawPut(db, { ...base, key: 'roto1', project: badProject });
+  await rawPut(db, {
+    ...base,
+    key: 'roto2',
+    project: makeProject(),
+    assets: [['a1', Uint8Array.from([1, 2, 3])]],
+  });
+  assertEqual(await store.load('roto1'), null);
+  assertEqual(await store.load('roto2'), null);
+  assertEqual(await rawGet(db, 'roto1'), undefined);
+  assertEqual(await rawGet(db, 'roto2'), undefined);
+  assertEqual((await store.list()).length, 0);
+});
