@@ -3,6 +3,7 @@
 
 import { layerBox, containsPoint, hitTest, rotateVec } from '../editor/hittest.js';
 import { movePatch, scalePatch, rotatePatch } from '../editor/transform.js';
+import { snapLines, snapMove } from '../editor/snap.js';
 import { token } from './dom.js';
 
 // Medidas en píxeles CSS de la pantalla.
@@ -17,6 +18,8 @@ const READOUT_PAD = 8;
 const READOUT_GAP = 16;
 const READOUT_MARGIN = 4;
 
+let snapGuides = [];
+
 // Texto de la etiqueta de medida: escalar, girar o mover.
 export function readoutText(kind, values) {
   if (kind === 'scale') return `${Math.round(values.w)} × ${Math.round(values.h)} px`;
@@ -29,6 +32,7 @@ export function readoutText(kind, values) {
 //   api = {
 //     isReady(), getLayers() (de abajo arriba), getSelected(), getAssets(),
 //     select(id|null), patch(id, props, gesture) -> boolean, undo(), say(message), measureText(props),
+//     getSize(), getMirrorAxis(), redraw?(),
 //   }
 //   tool: 'select' | 'pan'
 //   view = { toDoc(sx, sy) -> {x, y}, toScreen(x, y) -> {x, y}, scale() }
@@ -89,11 +93,13 @@ export function createTransformTool(api) {
       },
       end() {
         active = null;
+        snapGuides = [];
         api.redraw?.();
         if (changed) api.say(`${done}: ${layer.name}`);
       },
       cancel() {
         active = null;
+        snapGuides = [];
         api.redraw?.();
         if (changed) api.undo();
         changed = false;
@@ -102,9 +108,32 @@ export function createTransformTool(api) {
     };
   }
 
-  function moveGesture(layer, start) {
+  function moveGesture(layer, start, view) {
+    const box = boxOf(layer);
+    const others = api.getLayers()
+      .filter((other) => other.visible && other.id !== layer.id)
+      .map((other) => boxOf(other))
+      .filter(Boolean);
+    const lines = box ? snapLines({ size: api.getSize(), mirrorC: api.getMirrorAxis(), others }) : null;
     return editGesture(layer,
-      (point) => movePatch(layer, Math.round(point.x - start.x), Math.round(point.y - start.y)),
+      (point, event) => {
+        let dx = point.x - start.x;
+        let dy = point.y - start.y;
+        const previous = snapGuides;
+        snapGuides = [];
+        if (lines && !event?.altKey) {
+          const snapped = snapMove(box, dx, dy, lines, 6 / view.scale());
+          dx = snapped.dx;
+          dy = snapped.dy;
+          snapGuides = snapped.guides;
+        }
+        const guidesChanged = snapGuides.length !== previous.length ||
+          snapGuides.some((g, i) => g.axis !== previous[i].axis || g.at !== previous[i].at);
+        if (guidesChanged) api.redraw?.();
+        const dxFinal = snapGuides.some((g) => g.axis === 'x') ? dx : Math.round(dx);
+        const dyFinal = snapGuides.some((g) => g.axis === 'y') ? dy : Math.round(dy);
+        return movePatch(layer, dxFinal, dyFinal);
+      },
       'Movida');
   }
 
@@ -144,7 +173,7 @@ export function createTransformTool(api) {
       if (hit.id !== selected?.id) api.select(hit.id);
       if (hit.locked) return lockedGesture(hit);
       active = 'move';
-      return moveGesture(hit, point);
+      return moveGesture(hit, point, view);
     }
     // Fuera de cualquier capa: arrastrar desplaza la vista y un clic quita la selección.
     return { pan: true, click: () => api.select(null) };
@@ -292,6 +321,24 @@ export function createTransformTool(api) {
       }
     }
     ctx.restore();
+
+    if (snapGuides.length) {
+      const size = api.getSize?.() ?? 2048;
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = token('--snap-guide');
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const guide of snapGuides) {
+        const vertical = guide.axis === 'x';
+        const from = vertical ? view.toScreen(guide.at, 0) : view.toScreen(0, guide.at);
+        const to = vertical ? view.toScreen(guide.at, size) : view.toScreen(size, guide.at);
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(to.x, to.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   return {

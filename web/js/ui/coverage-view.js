@@ -14,8 +14,8 @@ const PART_NAMES = new Map([
 ]);
 
 const LAYER_MESSAGES = {
-  hidden: 'Esta capa no se ve en 3D. Si cae sobre una pieza del coche, saldrá en iRacing.',
-  partial: 'Parte de esta capa no se ve en 3D.',
+  hidden: 'Esta capa cae en una zona rayada: no la verás en el 3D de aquí, pero sí saldrá en iRacing si está sobre una pieza del coche.',
+  partial: 'Parte de esta capa cae en una zona rayada: no la verás en el 3D de aquí, pero sí saldrá en iRacing.',
 };
 
 // En reposo, rayas finas que dejan ver el color; al colocar algo, velo y rayas marcadas.

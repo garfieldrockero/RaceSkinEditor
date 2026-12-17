@@ -66,7 +66,7 @@ export const TOOLTIPS = {
 };
 
 export const HINTS = {
-  select: 'Haz clic en un logo, texto o forma para moverlo. Arrastra el fondo para desplazarte.',
+  select: 'Haz clic en una capa; arrastra el fondo. Se alinea con el centro y otras capas; Alt libre.',
   selectBox: 'Arrastra para mover, una esquina para el tamaño o el asa para girar. Mayús lo ajusta.',
   selectLocked: 'Capa bloqueada. Quítale el candado en «Capas» para cambiarla.',
   selectHidden: 'Capa oculta. Pulsa su ojo en «Capas» para verla.',

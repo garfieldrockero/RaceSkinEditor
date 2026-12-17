@@ -7,6 +7,7 @@ import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
 import { layerBox, containsPoint, hitTest, createTextMeasurer } from '../editor/hittest.js';
 import { movePatch, scalePatch, rotatePatch, normalizeAngle } from '../editor/transform.js';
+import { boundsOf, snapLines, snapMove } from '../editor/snap.js';
 import { validateProject, packProject, unpackProject } from '../io/project.js';
 import { createDocCodec, sameLayers, projectFileName } from '../editor/document-io.js';
 import { createAutosaver } from '../editor/autosaver.js';
@@ -1198,4 +1199,61 @@ test('autoguardado: un fallo se notifica y no corta los siguientes', async () =>
   await saver.flush();
   assertDeepEqual(errors, ['lleno']);
   assertEqual(ok, 1);
+});
+
+// ---------------------------------------------------------------- alineación al mover
+
+test('snap: boundsOf alinea la caja girada con los ejes', () => {
+  assertDeepEqual(boundsOf({ cx: 50, cy: 60, w: 20, h: 10, rotation: 0 }),
+    { left: 40, right: 60, top: 55, bottom: 65, cx: 50, cy: 60 });
+  const turned = boundsOf({ cx: 50, cy: 60, w: 20, h: 10, rotation: 90 });
+  const near = (value, expected, what) => assert(Math.abs(value - expected) < 1e-9, `${what}: ${value} frente a ${expected}`);
+  near(turned.left, 45, 'left');
+  near(turned.right, 55, 'right');
+  near(turned.top, 50, 'top');
+  near(turned.bottom, 70, 'bottom');
+  assertEqual(turned.cx, 50);
+  assertEqual(turned.cy, 60);
+});
+
+test('snap: snapLines incluye centro, eje de simetría y cajas de las demás capas', () => {
+  const lines = snapLines({
+    size: 2048,
+    mirrorC: 1024,
+    others: [
+      { cx: 100, cy: 200, w: 20, h: 10, rotation: 0 },
+      { cx: 300, cy: 400, w: 40, h: 20, rotation: 0 },
+    ],
+  });
+  assertDeepEqual(lines.xs, [1024, 90, 100, 110, 280, 300, 320]);
+  assertDeepEqual(lines.ys, [1024, 1024, 195, 200, 205, 390, 400, 410]);
+  assertDeepEqual(snapLines({ size: 2048, mirrorC: null, others: [] }), { xs: [1024], ys: [1024] });
+});
+
+test('snap: snapMove engancha a 4 px y no a 8 px, con la guía en su eje y posición', () => {
+  const lines = { xs: [1024], ys: [] };
+  const box = { cx: 1020, cy: 100, w: 20, h: 2, rotation: 0 };
+  const snapped = snapMove(box, 0, 0, lines, 6);
+  assertEqual(snapped.dx, 4);
+  assertEqual(snapped.dy, 0);
+  assertDeepEqual(snapped.guides, [{ axis: 'x', at: 1024 }]);
+  const far = snapMove({ ...box, cx: 1032, w: 2 }, 0, 0, lines, 6);
+  assertEqual(far.dx, 0);
+  assertEqual(far.dy, 0);
+  assertDeepEqual(far.guides, []);
+  const both = snapMove({ cx: 1000, cy: 500, w: 20, h: 20, rotation: 0 }, 0, 0,
+    { xs: [1004], ys: [504] }, 6);
+  assertEqual(both.dx, 4);
+  assertEqual(both.dy, 4);
+  assertDeepEqual(both.guides, [{ axis: 'x', at: 1004 }, { axis: 'y', at: 504 }]);
+});
+
+test('snap: el borde izquierdo se engancha al derecho de otra caja', () => {
+  const other = { cx: 100, cy: 100, w: 40, h: 10, rotation: 0 };
+  const moving = { cx: 140, cy: 150, w: 20, h: 10, rotation: 0 };
+  const lines = snapLines({ size: 2048, mirrorC: null, others: [other] });
+  const result = snapMove(moving, -8, 0, lines, 6);
+  assertEqual(result.dx, -10);
+  assertEqual(result.dy, 0);
+  assertDeepEqual(result.guides, [{ axis: 'x', at: 120 }]);
 });

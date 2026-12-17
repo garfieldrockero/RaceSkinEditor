@@ -604,6 +604,9 @@ const transformTool = createTransformTool({
   undo: () => store.undo(),
   say,
   measureText,
+  getSize: () => car?.paintSize ?? 2048,
+  getMirrorAxis: mirrorAxis,
+  redraw: () => view2d.requestDraw(),
 });
 
 function setTool(id) {

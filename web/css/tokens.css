@@ -41,6 +41,7 @@
   --guide-sponsors: #c59bff;
   --guide-mandatory: #ff7b7b;
   --guide-decal: #5fd4d6;
+  --snap-guide: #ff5fd2;
 
   /* Zonas de la plantilla que no salen en 3D: rayas tenues en reposo (gris medio, se ven sobre claro y
      sobre oscuro sin cambiar el color) y velo con rayas marcadas al colocar algo */
