@@ -1020,7 +1020,7 @@ async function openCar(entry, incoming = null) {
     designTab.update(store.getState().doc);
     tabs.show(incoming || recovered || PAINT_TOOLS.has(toolId) ? 'layers' : 'design');
     setText(document, 'car-name', entry.name);
-    exportForm.reset(recall(`ownNumber.${entry.key}`) === '1');
+    exportForm.reset(recall(`ownNumber.${entry.key}`) === '1', paintPath(entry));
     renderStatus(statusbar, { size: { w: entry.paintSize, h: entry.paintSize } });
     remember('car', entry.key);
     app.car = entry.key;

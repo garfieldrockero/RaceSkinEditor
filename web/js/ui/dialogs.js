@@ -29,7 +29,7 @@ export function bindDialogs(root) {
 // bindExport(dialog, { initialId, onExport(kind, id, ownNumber), onOwnNumber(checked) })
 //   kind: 'tga' | 'zip'. onExport -> Promise<{ message, path: string|null }>; se llama sin esperas previas
 //   porque el selector de carpeta necesita la activación del clic.
-//   -> { reset(ownNumber) }  (al abrir un coche)
+//   -> { reset(ownNumber, path) }  (al abrir un coche; path es la carpeta de iRacing o null)
 export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
   const input = dialog.querySelector('#export-customer');
   const own = dialog.querySelector('#export-own-number');
@@ -39,9 +39,11 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
   const status = dialog.querySelector('[data-field="export-status"]');
   const pathBox = dialog.querySelector('[data-field="export-path-box"]');
   const pathOut = dialog.querySelector('[data-field="export-path"]');
+  const stepCopy = dialog.querySelector('[data-field="export-step-copy"]');
   const copy = dialog.querySelector('[data-action="copy-path"]');
   const buttons = dialog.querySelectorAll('[data-export-action]');
   let busy = false;
+  let carPath = null;
 
   const sync = () => {
     const value = input.value;
@@ -59,9 +61,17 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
     for (const btn of buttons) btn.disabled = busy || !valid;
   };
 
+  const showPath = (path) => {
+    // La ruta se parte por las barras, no a mitad de palabra; `textContent` no cambia.
+    pathOut.replaceChildren(...(path ?? '').split(/(?<=\\)/).flatMap((part) => [part, h('wbr')]));
+    pathBox.hidden = !path;
+    stepCopy.textContent = path
+      ? 'Cópialos a esta carpeta de tu PC:'
+      : 'Cópialos a la carpeta de tu coche, dentro de Documentos\\iRacing\\paint.';
+  };
+
   const clearResult = () => {
     status.textContent = '';
-    pathBox.hidden = true;
   };
 
   input.value = /^[0-9]{1,9}$/.test(initialId) ? initialId : '';
@@ -94,9 +104,7 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
       try {
         const result = await onExport(btn.dataset.exportAction, input.value, own.checked);
         status.textContent = result.message;
-        // La ruta se parte por las barras, no a mitad de palabra; `textContent` no cambia.
-        pathOut.replaceChildren(...(result.path ?? '').split(/(?<=\\)/).flatMap((part) => [part, h('wbr')]));
-        pathBox.hidden = !result.path;
+        showPath(result.path ?? carPath);
       } catch (e) {
         status.textContent = `No se pudo exportar: ${e.message}`;
       } finally {
@@ -107,9 +115,11 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
   }
 
   return {
-    reset(ownNumber) {
+    reset(ownNumber, path) {
       own.checked = Boolean(ownNumber);
+      carPath = path ?? null;
       clearResult();
+      showPath(carPath);
       sync();
     },
   };
