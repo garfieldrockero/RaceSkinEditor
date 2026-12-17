@@ -36,5 +36,5 @@ __pycache__/
 tools/explore/
 
 # Herramientas locales (no hacen falta para la web)
-tools/
-tests/
+/tools/
+/tests/
