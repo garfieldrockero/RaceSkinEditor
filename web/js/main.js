@@ -1262,6 +1262,7 @@ function createEditorTour() {
     storage: { get: recall, set: remember },
     helpButton,
     say,
+    carName: () => document.querySelector('[data-open-dialog="dlg-car"]')?.textContent.trim() ?? '',
   });
 }
 

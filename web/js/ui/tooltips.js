@@ -7,6 +7,10 @@ const ARIA_KEYS = { Ctrl: 'Control', Mayús: 'Shift', Supr: 'Delete' };
 
 const isOpen = (element) => element.matches(':popover-open');
 
+let lastWasKeyboard = false;
+document.addEventListener('keydown', () => { lastWasKeyboard = true; }, true);
+document.addEventListener('pointerdown', () => { lastWasKeyboard = false; }, true);
+
 function position(element, anchor, sides) {
   // Se mide desde la esquina: cerca de un borde la caja encogería.
   element.style.setProperty('left', '0px');
@@ -68,7 +72,7 @@ export function attachTooltip(button, info, { sides = ['bottom', 'top'], delay =
   element.addEventListener('pointerenter', () => clearTimeout(timer));
   element.addEventListener('pointerleave', hideSoon);
   button.addEventListener('focus', () => {
-    if (button.matches(':focus-visible')) show();
+    if (lastWasKeyboard && button.matches(':focus-visible')) show();
   });
   button.addEventListener('blur', hideSoon);
   button.addEventListener('click', hide);

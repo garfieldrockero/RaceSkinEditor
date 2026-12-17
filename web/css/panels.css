@@ -106,6 +106,7 @@
 .tour-done { display: flex; align-items: center; gap: var(--sp-1); color: var(--ok); font-weight: 600; }
 .tour-done:empty { margin-block-start: calc(-1 * var(--sp-2)); }
 .tour-bubble > .btn { justify-self: start; }
+.tour-bubble .btn { transition: none; }
 .tour-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1); }
 .tour-foot > [data-tour="skip"] { margin-inline-end: auto; }
 

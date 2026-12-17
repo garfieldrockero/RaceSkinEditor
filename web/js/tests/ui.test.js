@@ -510,7 +510,7 @@ test('createHelpTip: el botón apunta al panel y hay un párrafo por línea', ()
 });
 
 // Tutorial de dos pasos sobre dos botones, con el almacenamiento en un Map. `cleanup` lo desmonta.
-function tourFixture(stored) {
+function tourFixture(stored, { carName, texts = ['Texto', 'Texto'] } = {}) {
   const root = mount(document.createElement('div'));
   const targets = [document.createElement('button'), document.createElement('button')];
   const helpButton = document.createElement('button');
@@ -519,14 +519,14 @@ function tourFixture(stored) {
   const said = [];
   const storage = new Map(stored);
   const steps = targets.map((target, i) => ({
-    id: `s${i}`, title: `Paso ${i}`, text: 'Texto', signal: `signal${i}`, sides: ['bottom'], align: 'center',
-    target: () => target,
+    id: `s${i}`, title: `Paso ${i}`, text: texts[i] ?? 'Texto', signal: `signal${i}`, sides: ['bottom'],
+    align: 'center', target: () => target,
     enter: () => log.push(`enter${i}`),
     leave: () => log.push(`leave${i}`),
   }));
   const tour = createTour(root, {
     steps, storage: { get: (key) => storage.get(key), set: (key, value) => storage.set(key, value) },
-    helpButton, say: (message) => said.push(message),
+    helpButton, say: (message) => said.push(message), carName,
   });
   const bubble = root.querySelector('.tour-bubble');
   const part = (name) => bubble.querySelector(`[data-tour="${name}"]`);
@@ -541,6 +541,23 @@ function tourFixture(stored) {
 
 const escapeOn = (element) => element.dispatchEvent(
   new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+test('tour: el paso 1 sustituye {car} por el nombre que da carName', () => {
+  const t = tourFixture(undefined, { carName: () => 'Mazda MX-5 2016', texts: ['Pinta el {car}.', 'Texto'] });
+  t.tour.start();
+  assertEqual(t.bubble.querySelector('#tour-text').textContent, 'Pinta el Mazda MX-5 2016.');
+  t.cleanup();
+});
+
+test('tour: al llegar al paso 2 se guarda que el tutorial ya se vio', () => {
+  const t = tourFixture();
+  t.tour.start();
+  assertEqual(t.storage.get('tutorial'), undefined);
+  t.next.click();
+  assertEqual(t.bubble.dataset.step, 's1');
+  assertEqual(t.storage.get('tutorial'), '1');
+  t.cleanup();
+});
 
 test('tour: se abre solo la primera vez', () => {
   const seen = tourFixture([['tutorial', '1']]);
