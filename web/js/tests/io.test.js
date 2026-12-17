@@ -138,8 +138,8 @@ function makeProject() {
     car: 'mx52016',
     size: 2048,
     layers: [
-      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, props: { color: '#c00000' } },
-      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, props: { asset: 'a1', x: 10, y: 20 } },
+      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, mirrorMode: 'legible', props: { color: '#c00000' } },
+      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, mirrorMode: 'legible', props: { asset: 'a1', x: 10, y: 20 } },
     ],
     spec: { layers: [] },
     assets: { a1: { mime: 'image/png', name: 'logo.png' } },
@@ -583,6 +583,21 @@ test('proyecto: conserva mirror en la ida y vuelta (false si falta)', async () =
   const { project } = await unpackProject(await packProject(p, new Map([['a1', pngBytes()]])));
   assertDeepEqual(project.layers.map((l) => l.mirror), [true, false]);
   invalid((bad) => { bad.layers[0].mirror = 'si'; });
+});
+
+test('proyecto: conserva mirrorMode (legible si falta) y un valor raro cae a legible', async () => {
+  const p = makeProject();
+  p.layers[0].mirror = true;
+  delete p.layers[0].mirrorMode;
+  assertDeepEqual(validateProject(p).layers.map((l) => l.mirrorMode), ['legible', 'legible']);
+  p.layers[0].mirrorMode = 'espejo';
+  assertDeepEqual(validateProject(p).layers.map((l) => l.mirrorMode), ['espejo', 'legible']);
+  const { project } = await unpackProject(await packProject(p, new Map([['a1', pngBytes()]])));
+  assertDeepEqual(project.layers.map((l) => l.mirrorMode), ['espejo', 'legible']);
+  for (const bad of ['raro', 7, null, { modo: 'espejo' }]) {
+    p.layers[0].mirrorMode = bad;
+    assertDeepEqual(validateProject(p).layers.map((l) => l.mirrorMode), ['legible', 'legible']);
+  }
 });
 
 test('zip: una bomba se corta sin haber entregado toda la entrada al descompresor', async () => {

@@ -31,8 +31,8 @@ function makeProject() {
     car: 'mx52016',
     size: 2048,
     layers: [
-      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, props: { color: '#c00000' } },
-      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, props: { asset: 'a1', x: 10, y: 20 } },
+      { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, mirrorMode: 'legible', props: { color: '#c00000' } },
+      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, mirrorMode: 'legible', props: { asset: 'a1', x: 10, y: 20 } },
     ],
     spec: { layers: [] },
     assets: { a1: { mime: 'image/png', name: 'logo.png' } },

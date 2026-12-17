@@ -128,12 +128,45 @@
 
 /* Galería de diseños */
 .design-gallery { display: grid; gap: var(--sp-3); min-inline-size: 0; }
+.design-gallery-host { min-block-size: 0; }
+.gallery-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-block-end: 1px solid var(--border);
+  background: var(--surface-panel);
+}
+.gallery-actions .btn {
+  justify-content: center;
+  min-inline-size: 0;
+  padding: var(--sp-1) var(--sp-2);
+  font-size: var(--fs-xs);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+.gallery-actions .btn > span { min-inline-size: 0; }
 .gallery-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-2);
 }
 .gallery-grid > .prop-empty { grid-column: 1 / -1; }
+.gallery-entry { position: relative; display: grid; min-inline-size: 0; }
+.gallery-entry > .gallery-item { block-size: 100%; }
+.gallery-delete {
+  position: absolute;
+  inset-block-start: var(--sp-1);
+  inset-inline-end: var(--sp-1);
+  z-index: 1;
+  inline-size: var(--hit);
+  block-size: var(--hit);
+  border: 1px solid var(--border-control);
+  background: var(--surface-panel);
+  color: var(--text-muted);
+}
+.gallery-delete:hover { background: var(--surface-hover); color: var(--danger); }
 .gallery-item {
   display: grid;
   gap: var(--sp-1);
@@ -160,12 +193,25 @@
   border-radius: var(--r-sm);
   background: var(--surface-canvas);
 }
+.gallery-label { display: flex; align-items: center; gap: var(--sp-1); min-inline-size: 0; }
 .gallery-name {
+  flex: 1;
+  min-inline-size: 0;
   overflow: hidden;
   font-size: var(--fs-xs);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.gallery-badge {
+  flex: none;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
 }
 .gallery-colors { display: grid; gap: var(--sp-2); }
 

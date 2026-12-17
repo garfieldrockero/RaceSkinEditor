@@ -43,6 +43,12 @@
   --guide-decal: #5fd4d6;
   --snap-guide: #ff5fd2;
 
+  /* Colores del ZIP «Descargar plantilla» (se dibujan en sus PNG, no en la interfaz) */
+  --template-paper: #d9d9d9;
+  --template-paint: #ffffff;
+  --template-line: #3b424c;
+  --template-zone-off: #000000;
+
   /* Zonas de la plantilla que no salen en 3D: rayas tenues en reposo (gris medio, se ven sobre claro y
      sobre oscuro sin cambiar el color) y velo con rayas marcadas al colocar algo */
   --uncovered-hatch: rgb(128 138 152 / 0.3);

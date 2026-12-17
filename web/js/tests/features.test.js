@@ -521,6 +521,38 @@ test('align: centerPatch centra la caja, no el anclaje', () => {
   assertEqual(centerPatch(layerOf('fill', { color: '#000000' }), null, SIZE, 'x'), null);
 });
 
+test('finish-actions: la copia teñida de una imagen hereda mirror y mirrorMode', () => {
+  for (const [mode, expected] of [['espejo', 'espejo'], [undefined, 'legible']]) {
+    const image = document.createElement('canvas');
+    image.width = 4;
+    image.height = 4;
+    const assets = new Map([['a1', { image, name: 'logo.png', mime: 'image/png' }]]);
+    const layer = {
+      id: 'l1', type: 'image', name: 'Logo', visible: true, locked: false, opacity: 1, blend: 'source-over',
+      mirror: true, props: { asset: 'a1', x: 0, y: 0, w: 4, h: 4, rotation: 0 },
+    };
+    if (mode !== undefined) layer.mirrorMode = mode;
+    const store = createStore({ ...createEmptyDoc('mx52016'), layers: [layer], assets });
+    const failures = [];
+    createFinishActions(document.createElement('div'), {
+      getStore: () => store,
+      isReady: () => true,
+      getSelected: () => null,
+      dispatch: () => true,
+      brushing: () => false,
+      setBrushColor() {},
+      say() {},
+      fail: (message) => failures.push(message),
+    }).apply(layer, 'matte');
+    assertDeepEqual(failures, []);
+    const copy = store.getState().doc.spec.layers[0];
+    assert(copy, mode ?? 'legible');
+    assertEqual(copy.type, 'image');
+    assertEqual(copy.mirror, true);
+    assertEqual(copy.mirrorMode, expected);
+  }
+});
+
 test('finish-actions: si la capa no cabe no se crea el recurso teñido', () => {
   const image = document.createElement('canvas');
   image.width = 4;

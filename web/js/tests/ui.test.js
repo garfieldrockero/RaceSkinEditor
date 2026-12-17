@@ -790,6 +790,57 @@ test('props: el candado ajusta ancho y alto en un solo gesto de deshacer', () =>
   else localStorage.setItem('skins.aspect-lock', stored);
 });
 
+test('props: el selector de copia simétrica aparece con mirror y parchea mirrorMode', () => {
+  const body = mount(document.createElement('div'));
+  let current = {
+    id: 'l1', type: 'rect', name: 'Rect', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: true, mirrorMode: 'legible',
+    props: { x: 10, y: 20, w: 100, h: 50, rotation: 0, color: '#ff0000', radius: 0 },
+  };
+  const patches = [];
+  let panel = null;
+  panel = createPropsPanel(body, {
+    getLayer: () => current,
+    getTarget: () => 'paint',
+    patch: (id, patch, gesture) => {
+      patches.push({ id, patch, gesture });
+      current = {
+        ...current,
+        mirror: patch.mirror ?? current.mirror,
+        mirrorMode: patch.mirrorMode ?? current.mirrorMode,
+        props: { ...current.props, ...patch.props },
+      };
+      panel.update(current);
+      return true;
+    },
+    fonts: ['system-ui'],
+    getPatterns: () => [],
+    patternName: (l) => l.name,
+    position: { place() {}, center() {} },
+  });
+  panel.update(current);
+  const label = [...body.querySelectorAll('label')].find((el) => el.textContent === 'Copia');
+  const select = label ? document.getElementById(label.getAttribute('for')) : null;
+  assert(select && select.tagName === 'SELECT');
+  assertDeepEqual([...select.options].map((option) => [option.value, option.textContent]),
+    [['legible', 'Legible'], ['espejo', 'Espejo']]);
+  const tip = document.getElementById(select.getAttribute('aria-describedby'));
+  assert(tip && tip.textContent.includes('Legible: la copia se lee bien (textos, dorsal, logos)'));
+  assert(tip && tip.textContent.includes('Espejo: la copia es el reflejo exacto (dibujos simétricos)'));
+
+  select.value = 'espejo';
+  fire(select, 'input');
+  assertDeepEqual(patches.at(-1).patch, { mirrorMode: 'espejo' });
+  assertEqual(select.value, 'espejo');
+  fire(select, 'change');
+
+  current = { ...current, mirror: false };
+  panel.update(current);
+  assert(![...body.querySelectorAll('label')].some((el) => el.textContent === 'Copia'), 'sin simetría no hay selector');
+  tip.closest('.tooltip')?.remove();
+  body.remove();
+});
+
 test('props: los botones de voltear marcan aria-pressed y parchean flipX y flipY', () => {
   const body = mount(document.createElement('div'));
   let current = {

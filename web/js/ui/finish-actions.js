@@ -3,6 +3,7 @@ import { createFinishPanel } from './finish-panel.js';
 import { FINISHES, channelsToColor, finishIdFor, finishLayerFor, tintImage } from '../editor/finishes.js';
 import { MAX_ASSET_PIXELS } from '../editor/brush.js';
 import { canAddLayer, isValidId, LAYER_LIMIT_MESSAGE } from '../editor/store.js';
+import { normalizeMirrorMode } from '../editor/layers.js';
 
 const AUTO_NAME = 'Acabado: ';
 
@@ -116,6 +117,7 @@ export function createFinishActions(container, api) {
       opacity: 1,
       blend: 'source-over',
       mirror: paintLayer.mirror === true,
+      mirrorMode: normalizeMirrorMode(paintLayer.mirrorMode),
       props: { ...paintLayer.props, asset },
     };
   }

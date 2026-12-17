@@ -4,6 +4,7 @@ import { test, assert, assertEqual, assertDeepEqual, assertThrows } from './runn
 import { createStore, createEmptyDoc, nextLayerId, canAddLayer, MAX_HISTORY } from '../editor/store.js';
 import {
   validateLayerProps, swatchOf, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES, FLIP_TYPES,
+  normalizeMirrorMode,
 } from '../editor/layers.js';
 import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
@@ -263,6 +264,28 @@ test('store: el documento se convierte en un proyecto válido sin perder mirror 
   const project = validateProject({ ...doc, assets });
   assertDeepEqual(project.layers.map((l) => l.mirror), [true, false]);
   assertEqual(project.assets.a1.name, 'pintura.png');
+});
+
+test('simetría: mirrorMode es opcional, legible por defecto y los valores raros caen a legible', () => {
+  for (const value of [undefined, 'raro', null, 1, {}]) assertEqual(normalizeMirrorMode(value), 'legible');
+  assertEqual(normalizeMirrorMode('espejo'), 'espejo');
+  const store = storeWith([fill('#000000')]);
+  assertEqual(store.getState().doc.layers[0].mirrorMode, 'legible');
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { mirrorMode: 'espejo' } });
+  assertEqual(store.getState().doc.layers[0].mirrorMode, 'espejo');
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { mirrorMode: 'raro' } });
+  assertEqual(store.getState().doc.layers[0].mirrorMode, 'legible');
+  store.undo();
+  assertEqual(store.getState().doc.layers[0].mirrorMode, 'espejo', 'cambiar el modo es un paso de deshacer');
+  store.undo();
+  assertEqual(store.getState().doc.layers[0].mirrorMode, 'legible');
+
+  const legacy = createEmptyDoc('mx52016', SIZE);
+  legacy.layers.push({
+    id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false,
+    props: { color: '#000000' },
+  });
+  assertEqual(createStore(legacy).getState().doc.layers[0].mirrorMode, 'legible', 'documento sin mirrorMode');
 });
 
 // ---------------------------------------------------------------- tipos de capa
@@ -1148,7 +1171,10 @@ function quadrants(width, height) {
 }
 
 function mirrored(layers, options = {}) {
-  const store = storeWith(layers.map((layer) => ({ ...layer, mirror: true })), options);
+  const { mirrorMode, ...storeOptions } = options;
+  const store = storeWith(layers.map((layer) => ({
+    ...layer, mirror: true, ...(mirrorMode === undefined ? {} : { mirrorMode }),
+  })), storeOptions);
   const compositor = createCompositor({ size: SIZE, mirrorAxis: 32 });
   assertEqual(compositor.render(store.getState(), 'paint').length, 0);
   return compositor;
@@ -1233,6 +1259,35 @@ test('simetría: el texto se refleja de sitio pero gira 180°, también alineado
   // La L pesa abajo a la izquierda; girada 180°, arriba a la derecha (en espejo seguiría a la izquierda).
   assert(original.x < -0.5 && original.y > 0.5, `original: ${original.x}, ${original.y}`);
   near(copy.x, -original.x, 'centro de gravedad x');
+  near(copy.y, -original.y, 'centro de gravedad y');
+});
+
+test('simetría espejo: la copia de una imagen es el reflejo puro, sin el giro de 180°', () => {
+  const assets = new Map([['a1', asset(quadrants(16, 8))]]);
+  const compositor = mirrored([{ type: 'image', props: { asset: 'a1', x: 4, y: 4, w: 16, h: 8, rotation: 0 } }],
+    { assets, mirrorMode: 'espejo' });
+  assertPixel(compositor, 7, 5, [255, 0, 0, 255]);
+  assertPixel(compositor, 16, 10, [255, 255, 0, 255]);
+  // Copia en espejo (filas 52..60): el rojo de arriba a la izquierda pasa abajo a la izquierda.
+  assertPixel(compositor, 7, 58, [255, 0, 0, 255]);
+  assertPixel(compositor, 16, 58, [0, 255, 0, 255]);
+  assertPixel(compositor, 7, 53, [0, 0, 255, 255]);
+  assertPixel(compositor, 16, 53, [255, 255, 0, 255]);
+});
+
+test('simetría espejo: el texto se refleja sin girar, con la tinta en el mismo lado', () => {
+  const props = { text: 'L', font: 'sans-serif', size: 24, weight: 700, x: 10, y: 14, rotation: 0, color: '#ffffff', align: 'left' };
+  const compositor = mirrored([{ type: 'text', props }], { mirrorMode: 'espejo' });
+  const original = inkOf(compositor, 0, 32);
+  const copy = inkOf(compositor, 32, SIZE);
+  const near = (a, b, what) => assert(Math.abs(a - b) <= 1.5, `${what}: ${a} frente a ${b}`);
+  near(copy.left, original.left, 'borde izquierdo');
+  near(copy.right, original.right, 'borde derecho');
+  near(copy.top, SIZE - 1 - original.bottom, 'borde superior');
+  near(copy.bottom, SIZE - 1 - original.top, 'borde inferior');
+  // La L pesa abajo a la izquierda; en espejo sigue a la izquierda (arriba), no pasa a la derecha.
+  assert(original.x < -0.5 && original.y > 0.5, `original: ${original.x}, ${original.y}`);
+  near(copy.x, original.x, 'centro de gravedad x');
   near(copy.y, -original.y, 'centro de gravedad y');
 });
 

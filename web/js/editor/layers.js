@@ -9,8 +9,11 @@
 //   - stripes: con angle 0 las franjas son verticales y la primera empieza en x = offset; el giro es sobre
 //     el centro de la plantilla.
 
-import { pickProps, registerLayerType } from '../io/project.js';
+import { MIRROR_MODES, normalizeMirrorMode, pickProps, registerLayerType } from '../io/project.js';
 import { IoError } from '../io/errors.js';
+
+// El modo de la copia simétrica (campo `mirrorMode` de la capa) se valida también desde aquí.
+export { MIRROR_MODES, normalizeMirrorMode };
 
 /** Fuentes del sistema admitidas en capas de texto. `id` es lo que se guarda en props.font. */
 export const FONTS = Object.freeze([
@@ -179,9 +182,14 @@ const VALIDATORS = new Map([
     optionalBool(p, 'flipY');
     return pickProps(p, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']);
   }],
-  ['pattern', (p) => {
-    if (!Number.isInteger(p.index) || p.index < 0 || p.index > 999) fail('número de patrón no válido.');
+  ['pattern', (p, ctx) => {
     colorList(p.colors, 3, 3);
+    if (typeof p.asset === 'string') {
+      assetRef(p, ctx);
+      return { asset: p.asset, colors: [...p.colors] };
+    }
+    if (p.asset !== undefined && p.asset !== null) fail('«asset» debe ser un identificador de recurso.');
+    if (!Number.isInteger(p.index) || p.index < 0 || p.index > 999) fail('número de patrón no válido.');
     return { index: p.index, colors: [...p.colors] };
   }],
   ['raster', (p, ctx) => {

@@ -1,7 +1,10 @@
-// Galería de diseños (patrones oficiales) con miniaturas recoloreadas en el navegador.
-import { h } from './dom.js';
+// Galería de diseños: primero los diseños propios del usuario y después los oficiales, con miniaturas
+// recoloreadas en el navegador.
+import { h, icon } from './dom.js';
 import { recolorPixels } from '../editor/compositor.js';
 import { colorField } from './color-field.js';
+import { attachTooltip } from './tooltips.js';
+import { TOOLTIPS } from './help-texts.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const THUMB = 160;
@@ -37,14 +40,42 @@ function safePatternColors(raw) {
   return colors;
 }
 
-export function createDesignGallery(container, { onPick, onColor, onCommit } = {}) {
-  const state = { index: null, colors: [...DEFAULT_COLORS] };
+function sanitizeCustoms(records) {
+  if (!Array.isArray(records)) return [];
+  const clean = [];
+  for (const record of records) {
+    if (record === null || typeof record !== 'object') continue;
+    if (typeof record.id !== 'string' || record.id.length === 0) continue;
+    if (typeof record.name !== 'string' || record.name.length === 0) continue;
+    if (record.kind !== 'recolor' && record.kind !== 'fixed') continue;
+    if (!(record.blob instanceof Blob)) continue;
+    clean.push({
+      id: record.id,
+      car: record.car,
+      name: record.name,
+      kind: record.kind,
+      blob: record.blob,
+      savedAt: record.savedAt,
+    });
+  }
+  return clean;
+}
+
+export function createDesignGallery(container, {
+  onPick, onColor, onCommit, onPickCustom, onDeleteCustom,
+} = {}) {
+  const state = { index: null, customId: null, colors: [...DEFAULT_COLORS] };
   let colorsKey = DEFAULT_COLORS.join(',');
   let patternColors = new Map();
+  let templateKey = null;
+  let officialPatterns = [];
+  let customs = [];
   let items = [];
   let loadToken = 0;
+  const officialCache = new Map(); // pattern -> ImageData de la miniatura
+  const customCache = new Map(); // id + savedAt -> ImageData de la miniatura
 
-  // Una sola parada de tabulador; dentro se va con las flechas.
+  // Una sola parada de tabulador para la rejilla; dentro se va con las flechas.
   const grid = h('div', {
     class: 'gallery-grid', role: 'toolbar', tabindex: '-1', 'aria-label': 'Diseños: elige con las flechas',
   });
@@ -74,8 +105,12 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
 
   function paintItem(item) {
     if (!item.data) return;
-    // Un diseño con colores propios se enseña siempre con ellos; el resto, con los colores activos.
-    const colors = (item.pattern !== null && patternColors.get(item.pattern)) || state.colors;
+    if (item.kind === 'custom' && item.record.kind === 'fixed') {
+      item.ctx.putImageData(item.data, 0, 0);
+      return;
+    }
+    const colors = (item.kind === 'official' && item.pattern !== null && patternColors.get(item.pattern))
+      || state.colors;
     const pixels = new ImageData(new Uint8ClampedArray(item.data.data), THUMB, THUMB);
     if (Array.isArray(colors) && colors.length === 3) recolorPixels(pixels.data, colors);
     item.ctx.putImageData(pixels, 0, 0);
@@ -107,96 +142,190 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
   if (container.classList) container.classList.add('design-gallery');
   container.replaceChildren(grid, colorsBox);
 
-  function matches(item, index) {
-    if (index === null || index === undefined) return false;
+  function matchesOfficial(item, index) {
+    if (item.kind !== 'official' || index === null || index === undefined) return false;
     const wanted = patternIndex(index);
     if (wanted !== null && item.pattern !== null) return item.pattern === wanted;
     return item.raw === index;
   }
 
+  function isActive(item) {
+    if (item.kind === 'custom') return state.customId !== null && item.record.id === state.customId;
+    return state.customId === null && matchesOfficial(item, state.index);
+  }
+
   function applyActive() {
     for (const item of items) {
-      item.button.setAttribute('aria-pressed', matches(item, state.index) ? 'true' : 'false');
+      item.button.setAttribute('aria-pressed', isActive(item) ? 'true' : 'false');
     }
     if (grid.contains(document.activeElement)) return;
-    const active = items.find((item) => matches(item, state.index)) ?? items[0];
+    const active = items.find(isActive) ?? items[0];
     setTabStop(active?.button);
   }
 
-  function makeItem(raw, position) {
-    const pattern = patternIndex(raw);
+  function thumbCanvas() {
     const canvas = h('canvas', { class: 'gallery-thumb', 'aria-hidden': 'true' });
     canvas.width = THUMB;
     canvas.height = THUMB;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const item = { raw, pattern, position, canvas, ctx, data: null, button: null };
+    return { canvas, ctx };
+  }
+
+  function makeOfficialItem(raw, position) {
+    const pattern = patternIndex(raw);
+    const { canvas, ctx } = thumbCanvas();
+    const item = {
+      kind: 'official', raw, pattern, position, canvas, ctx,
+      data: pattern !== null ? (officialCache.get(pattern) ?? null) : null,
+      button: null, entry: null, tip: null,
+    };
     item.button = h('button', {
       type: 'button',
       class: 'gallery-item',
       'aria-pressed': 'false',
       on: { click: () => onPick?.(item.pattern ?? item.raw) },
     }, canvas, h('span', { class: 'gallery-name', text: `Diseño ${position + 1}` }));
+    item.entry = item.button;
     return item;
   }
 
-  function load(templateKey, patterns, ownColors = new Map()) {
-    if (typeof templateKey !== 'string' || !KEY_RE.test(templateKey)) {
-      throw new Error('Nombre de plantilla no válido.');
+  function customCacheKey(record) {
+    return `${record.id}|${record.savedAt ?? ''}`;
+  }
+
+  function makeCustomItem(record) {
+    const { canvas, ctx } = thumbCanvas();
+    const item = {
+      kind: 'custom', record, canvas, ctx,
+      data: customCache.get(customCacheKey(record)) ?? null,
+      button: null, entry: null, tip: null,
+    };
+    item.button = h('button', {
+      type: 'button',
+      class: 'gallery-item',
+      'aria-pressed': 'false',
+      on: { click: () => (onPickCustom ? onPickCustom(record) : onPick?.(record)) },
+    }, canvas, h('span', { class: 'gallery-label' },
+      h('span', { class: 'gallery-name', text: record.name }),
+      h('span', { class: 'gallery-badge', text: 'Tuyo' })));
+    const remove = h('button', {
+      type: 'button',
+      class: 'btn btn-icon gallery-delete',
+      'aria-label': `Borrar diseño propio: ${record.name}`,
+      on: {
+        click: (event) => {
+          event.stopPropagation();
+          onDeleteCustom?.(record);
+        },
+      },
+    }, icon('trash'));
+    item.tip = attachTooltip(remove, TOOLTIPS.designDelete, { sides: ['left', 'bottom'] });
+    item.entry = h('div', { class: 'gallery-entry', data: { customId: record.id } }, item.button, remove);
+    return item;
+  }
+
+  function cleanupItems() {
+    for (const item of items) {
+      if (item.tip?.element) item.tip.element.remove();
     }
-    const list = Array.isArray(patterns) ? patterns : [];
-    patternColors = safePatternColors(ownColors);
+    items = [];
+  }
+
+  async function loadThumbnails(list, token) {
+    for (const item of list) {
+      if (token !== loadToken) return;
+      if (item.data) continue;
+      try {
+        if (item.kind === 'official') {
+          if (item.pattern === null) continue;
+          const image = new Image();
+          image.src = `templates/${templateKey}/patterns/${String(item.pattern).padStart(3, '0')}.png`;
+          await image.decode();
+          if (token !== loadToken) return;
+          item.ctx.clearRect(0, 0, THUMB, THUMB);
+          item.ctx.drawImage(image, 0, 0, THUMB, THUMB);
+          item.data = item.ctx.getImageData(0, 0, THUMB, THUMB);
+          officialCache.set(item.pattern, item.data);
+        } else {
+          const bitmap = await createImageBitmap(item.record.blob);
+          if (token !== loadToken) {
+            if (typeof bitmap.close === 'function') bitmap.close();
+            return;
+          }
+          item.ctx.clearRect(0, 0, THUMB, THUMB);
+          item.ctx.drawImage(bitmap, 0, 0, THUMB, THUMB);
+          if (typeof bitmap.close === 'function') bitmap.close();
+          item.data = item.ctx.getImageData(0, 0, THUMB, THUMB);
+          customCache.set(customCacheKey(item.record), item.data);
+        }
+      } catch (_error) {
+        if (token !== loadToken) return;
+        item.data = null;
+        item.ctx.clearRect(0, 0, THUMB, THUMB);
+        continue;
+      }
+      if (token !== loadToken) return;
+      paintItem(item);
+    }
+  }
+
+  function rebuild() {
+    cleanupItems();
     loadToken += 1;
-    const mine = loadToken;
-    items = list.map((raw, position) => makeItem(raw, position));
-    grid.replaceChildren(...items.map((item) => item.button));
-    if (list.length === 0) {
+    const token = loadToken;
+    items = [
+      ...customs.map((record) => makeCustomItem(record)),
+      ...officialPatterns.map((raw, position) => makeOfficialItem(raw, position)),
+    ];
+    grid.replaceChildren(...items.map((item) => item.entry));
+    if (items.length === 0) {
       grid.append(h('p', {
         class: 'prop-empty', text: 'Este coche no trae diseños. Añade un color con el botón + de «Capas».',
       }));
     }
+    for (const item of items) {
+      if (item.data) paintItem(item);
+    }
     applyActive();
-
-    const run = async () => {
-      const loading = items;
-      for (const item of loading) {
-        if (mine !== loadToken) return;
-        if (item.pattern === null) continue;
-        const file = `${String(item.pattern).padStart(3, '0')}.png`;
-        const url = `templates/${templateKey}/patterns/${file}`;
-        let image = new Image();
-        image.src = url;
-        try {
-          await image.decode();
-        } catch (_error) {
-          image = null;
-          continue;
-        }
-        if (mine !== loadToken) return;
-        item.ctx.clearRect(0, 0, THUMB, THUMB);
-        item.ctx.drawImage(image, 0, 0, THUMB, THUMB);
-        item.data = item.ctx.getImageData(0, 0, THUMB, THUMB);
-        image = null;
-        if (mine !== loadToken) return;
-        paintItem(item);
-      }
-    };
-    return run();
+    return loadThumbnails(items.slice(), token);
   }
 
-  function update({ index, colors } = {}) {
-    if (index !== undefined) {
-      state.index = index;
-      applyActive();
+  function load(nextTemplateKey, patterns, ownColors = new Map(), customRecords = []) {
+    if (typeof nextTemplateKey !== 'string' || !KEY_RE.test(nextTemplateKey)) {
+      throw new Error('Nombre de plantilla no válido.');
     }
+    if (nextTemplateKey !== templateKey) {
+      officialCache.clear();
+      customCache.clear();
+    }
+    templateKey = nextTemplateKey;
+    officialPatterns = Array.isArray(patterns) ? patterns.slice() : [];
+    patternColors = safePatternColors(ownColors);
+    customs = sanitizeCustoms(customRecords);
+    return rebuild();
+  }
+
+  function setCustoms(records) {
+    customs = sanitizeCustoms(records);
+    return rebuild();
+  }
+
+  function update({ index, customId, colors } = {}) {
+    if (customId !== undefined) state.customId = typeof customId === 'string' && customId !== '' ? customId : null;
+    else if (index !== undefined) state.customId = null;
+    if (index !== undefined) state.index = index;
+    if (customId !== undefined || index !== undefined) applyActive();
     if (Array.isArray(colors)) setColors(colors, true);
   }
 
   function dispose() {
     loadToken += 1;
-    items = [];
+    cleanupItems();
+    customs = [];
+    officialPatterns = [];
     grid.replaceChildren();
     container.replaceChildren();
   }
 
-  return { load, update, dispose };
+  return { load, setCustoms, update, dispose };
 }

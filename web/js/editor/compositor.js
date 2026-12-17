@@ -6,9 +6,10 @@
 //
 // mirrorAxis (opcional) es el eje y = c de la plantilla: las capas con `mirror` se dibujan además
 // reflejadas (y' = 2c - y). Sin eje, `mirror` se ignora.
-// Excepción: en `text` e `image` la copia ocupa la caja reflejada, pero con el contenido volteado sobre
-// su propio eje horizontal, así que no sale en espejo (con rotation 0 queda girada 180°, como en las
-// plantillas oficiales; con rotation r, 180 - r).
+// mirrorMode decide la copia: 'legible' (por defecto) hace que en `text` e `image` la copia ocupe la caja
+// reflejada con el contenido volteado sobre su propio eje horizontal, así que no sale en espejo (con rotation 0
+// queda girada 180°, como en las plantillas oficiales; con rotation r, 180 - r). 'espejo' dibuja el reflejo
+// puro de todo el contenido, sin ese giro extra: simétrico como en un espejo.
 
 import { BLEND_MODES } from '../io/project.js';
 import { FONT_CSS, SPEC_BASE_FILE, patternFile, validateLayerProps } from './layers.js';
@@ -152,7 +153,7 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
     c.translate(-cx, -cy);
   }
 
-  // `reflect`: es la copia reflejada de un texto o una imagen, y hay que deshacer el espejo del contenido.
+  // `unmirror`: es la copia de un texto o una imagen en modo 'legible', y hay que deshacer el espejo del contenido.
   const painters = new Map([
     ['fill', (ctx, p) => {
       ctx.fillStyle = p.color;
@@ -187,13 +188,13 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, size, size);
     }],
-    ['text', (ctx, p, _doc, reflect) => {
+    ['text', (ctx, p, _doc, unmirror) => {
       rotateAbout(ctx, p.x, p.y, p.rotation);
       ctx.font = `${p.weight} ${p.size}px ${FONT_CSS.get(p.font)}`;
       ctx.textAlign = p.align;
       ctx.textBaseline = 'middle';
       ctx.fillStyle = p.color;
-      const sx = (p.flipX === true ? -1 : 1) * (reflect ? -1 : 1);
+      const sx = (p.flipX === true ? -1 : 1) * (unmirror ? -1 : 1);
       const sy = p.flipY === true ? -1 : 1;
       if (sx !== 1 || sy !== 1) {
         // Sobre el centro de la tinta, no sobre el anclaje: con align left o right no coinciden.
@@ -205,7 +206,7 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       }
       ctx.fillText(p.text, p.x, p.y);
     }],
-    ['image', (ctx, p, doc, reflect) => {
+    ['image', (ctx, p, doc, unmirror) => {
       const image = asset(doc, p.asset);
       const x = p.x ?? 0;
       const y = p.y ?? 0;
@@ -214,13 +215,14 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       const cx = x + w / 2;
       const cy = y + h / 2;
       rotateAbout(ctx, cx, cy, p.rotation ?? 0);
-      const sx = (p.flipX === true ? -1 : 1) * (reflect ? -1 : 1);
+      const sx = (p.flipX === true ? -1 : 1) * (unmirror ? -1 : 1);
       const sy = p.flipY === true ? -1 : 1;
       flipAbout(ctx, cx, cy, sx, sy);
       ctx.drawImage(image, x, y, w, h);
     }],
-    ['pattern', (ctx, p) => {
-      ctx.drawImage(recoloredPattern(templateImage(patternFile(p.index)), p.colors), 0, 0);
+    ['pattern', (ctx, p, doc) => {
+      const image = typeof p.asset === 'string' ? asset(doc, p.asset) : templateImage(patternFile(p.index));
+      ctx.drawImage(recoloredPattern(image, p.colors), 0, 0);
     }],
     ['raster', (ctx, p, doc) => {
       ctx.drawImage(asset(doc, p.asset), 0, 0, size, size);
@@ -230,12 +232,13 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
   // Dibuja la capa en `context` y, si hay eje, también su reflejo.
   function paint(context, layer, doc, axis) {
     const painter = painters.get(layer.type);
+    const legible = layer.mirrorMode !== 'espejo';
     for (const reflect of axis === null ? [false] : [false, true]) {
       context.save();
       // Un pintor puede lanzar (falta una imagen): el estado del lienzo se recupera siempre.
       try {
         if (reflect) context.transform(1, 0, 0, -1, 0, 2 * axis);
-        painter(context, layer.props, doc, reflect);
+        painter(context, layer.props, doc, reflect && legible);
       } finally {
         context.restore();
       }
@@ -274,7 +277,10 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
   /** Imagen externa de la que depende una capa: si cambia, hay que redibujarla. */
   function dependency(layer, doc) {
     try {
-      if (layer.type === 'pattern') return getTemplateImage?.(patternFile(layer.props.index)) ?? null;
+      if (layer.type === 'pattern') {
+        if (typeof layer.props.asset === 'string') return doc.assets.get(layer.props.asset)?.image ?? null;
+        return getTemplateImage?.(patternFile(layer.props.index)) ?? null;
+      }
       return doc.assets.get(layer.props.asset)?.image ?? null;
     } catch (_e) {
       return null; // capa mal formada: drawLayer dará el aviso

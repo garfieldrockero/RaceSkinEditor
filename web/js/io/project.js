@@ -14,6 +14,11 @@ export const BLEND_MODES = Object.freeze([
 ]);
 
 const BLEND_SET = new Set(BLEND_MODES);
+export const MIRROR_MODES = Object.freeze(['legible', 'espejo']);
+/** Modo de la copia simétrica: cualquier valor que no sea 'espejo' se trata como 'legible'. */
+export function normalizeMirrorMode(value) {
+  return value === 'espejo' ? 'espejo' : 'legible';
+}
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const MAX_STRING = 200;
@@ -144,6 +149,7 @@ function validateLayer(layer, where, ctx, seenIds) {
   if (layer.mirror !== undefined && typeof layer.mirror !== 'boolean') {
     fail(`${where}.mirror debe ser verdadero o falso.`);
   }
+  const mirrorMode = normalizeMirrorMode(layer.mirrorMode);
   if (!isPlainObject(layer.props)) fail(`${where}.props debe ser un objeto.`);
   let props = cleanJson(layer.props, 0, `${where}.props`);
   let returned;
@@ -159,7 +165,7 @@ function validateLayer(layer, where, ctx, seenIds) {
   }
   return {
     id, type, name, visible: layer.visible, locked: layer.locked, opacity: layer.opacity, blend: layer.blend,
-    mirror: layer.mirror === true, props,
+    mirror: layer.mirror === true, mirrorMode, props,
   };
 }
 

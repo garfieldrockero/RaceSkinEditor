@@ -6,9 +6,10 @@ import { rangeNumber } from './range-number.js';
 import { attachTooltip } from './tooltips.js';
 import { TOOLTIPS } from './help-texts.js';
 import { isLocked, setLocked, onChange, scaleWithAspect } from './aspect-lock.js';
-import { FLIP_TYPES } from '../editor/layers.js';
+import { FLIP_TYPES, normalizeMirrorMode } from '../editor/layers.js';
 
 const BOXED_TYPES = new Set(['rect', 'ellipse', 'text', 'image']);
+const MIRROR_MODE_OPTIONS = [['legible', 'Legible'], ['espejo', 'Espejo']];
 
 export const BLEND_OPTIONS = [
   ['source-over', 'Normal'], ['multiply', 'Multiplicar'], ['screen', 'Trama'], ['overlay', 'Superponer'],
@@ -25,7 +26,11 @@ const WEIGHT_OPTIONS = [[400, 'Normal'], [700, 'Negrita'], [900, 'Extra negrita'
 function signatureOf(layer) {
   if (!layer) return 'none';
   const p = layer.props;
-  return [layer.id, layer.type, layer.locked, p.stops?.length ?? '', p.colors?.length ?? ''].join('|');
+  return [
+    layer.id, layer.type, layer.locked, layer.mirror === true ? 'mirror' : '',
+    typeof p.asset === 'string' ? `asset:${p.asset}` : '',
+    p.stops?.length ?? '', p.colors?.length ?? '',
+  ].join('|');
 }
 
 // createPropsPanel(body, { getLayer(), patch(id, patch, gesture), fonts: [id], getPatterns(): [n],
@@ -39,6 +44,7 @@ export function createPropsPanel(body, api) {
   let moreOpen = false; // se recuerda al cambiar de capa
   let aspectButton = null;
   let flipControls = null;
+  let mirrorModeControls = null;
 
   // Conecta un control: cada 'input' cambia el documento y los de un mismo gesto se deshacen juntos.
   function bind(control, read, parse, toPatch) {
@@ -187,6 +193,39 @@ export function createPropsPanel(body, api) {
       syncers.push((layer) => control.setAttribute('aria-pressed', String(layer.props[key] === true)));
     }
     return row;
+  }
+
+  function ensureMirrorModeControls() {
+    if (mirrorModeControls) return mirrorModeControls;
+    const select = h('select', { class: 'select' },
+      ...MIRROR_MODE_OPTIONS.map(([value, text]) => h('option', { value, text })));
+    let gesture = null;
+    select.addEventListener('input', () => {
+      const layer = api.getLayer();
+      if (!layer) return;
+      if (gesture === null) {
+        gestureCount += 1;
+        gesture = `props-${gestureCount}`;
+      }
+      api.patch(layer.id, { mirrorMode: normalizeMirrorMode(select.value) }, gesture);
+    });
+    const end = () => {
+      gesture = null;
+    };
+    select.addEventListener('change', end);
+    select.addEventListener('blur', end);
+    attachTooltip(select, TOOLTIPS.mirrorMode, { sides: ['left', 'top'] });
+    mirrorModeControls = { select };
+    return mirrorModeControls;
+  }
+
+  function mirrorModeRow() {
+    const { select } = ensureMirrorModeControls();
+    syncers.push((layer) => {
+      const value = normalizeMirrorMode(layer.mirrorMode);
+      if (select.value !== value) select.value = value;
+    });
+    return row('Copia', select);
   }
 
   function positionRow(layer) {
@@ -347,10 +386,13 @@ export function createPropsPanel(body, api) {
       sizePair(),
       rotation(),
     ]],
-    ['pattern', () => [
-      selectField('Diseño', api.getPatterns().map((n, i) => [n, `Diseño ${i + 1}`]),
-        (l) => l.props.index, (c) => Number(c.value),
-        (index, l) => ({ name: api.patternName(l, index), props: { index } })),
+    ['pattern', (layer) => [
+      typeof layer.props.asset === 'string'
+        ? h('div', { class: 'prop-row prop-row-wide' },
+          h('label', { text: 'Diseño' }), h('span', { class: 'prop-value', text: 'Propio' }))
+        : selectField('Diseño', api.getPatterns().map((n, i) => [n, `Diseño ${i + 1}`]),
+          (l) => l.props.index, (c) => Number(c.value),
+          (index, l) => ({ name: api.patternName(l, index), props: { index, asset: null } })),
       ...[0, 1, 2].map((i) => colorRow(`Color ${i + 1}`,
         (l) => l.props.colors[i],
         (value, l) => ({ props: { colors: withItem(l.props.colors, i, value) } }))),
@@ -407,6 +449,7 @@ export function createPropsPanel(body, api) {
       rangeField('Opacidad', {
         min: 0, max: 100, unit: '%', read: (l) => l.opacity * 100, toPatch: (value) => ({ opacity: value / 100 }),
       }),
+      layer.mirror ? mirrorModeRow() : null,
       h('details', { class: 'prop-more', open: moreOpen },
         h('summary', {}, icon('chevron-down'), h('span', { text: 'Más opciones' })),
         h('div', { class: 'prop-more-body' },

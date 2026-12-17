@@ -229,7 +229,19 @@
 
 /* La rejilla de diseños se desplaza; los tres colores quedan siempre a la vista. */
 .design-panel { overflow: hidden; }
-.design-panel > div { flex: 1; grid-template-rows: minmax(0, 1fr) auto; min-block-size: 0; gap: 0; }
+.design-panel > .design-panel-body {
+  display: grid;
+  flex: 1;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-block-size: 0;
+  gap: 0;
+}
+.design-panel .design-gallery {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-block-size: 0;
+  gap: 0;
+}
 .design-panel .gallery-grid { align-content: start; overflow-y: auto; padding: var(--sp-2) var(--sp-3); }
 .design-panel .gallery-colors { padding: var(--sp-2) var(--sp-3) var(--sp-3); border-block-start: 1px solid var(--border); }
 .design-panel .color-field { grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--sp-2); }

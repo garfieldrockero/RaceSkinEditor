@@ -1,6 +1,8 @@
 // Acabados del spec map: R = metal, G = rugosidad, B = barniz, escritos como un color #rrggbb.
 // Los valores son una propuesta del proyecto, no oficiales: se prueban en iRacing.
 
+import { normalizeMirrorMode } from './layers.js';
+
 /** Barniz de los acabados: 0, como los spec de fábrica. */
 export const CLEARCOAT = 0;
 
@@ -63,6 +65,7 @@ export function finishLayerFor(paintLayer, color) {
     opacity: 1,
     blend: 'source-over',
     mirror: paintLayer.mirror === true,
+    mirrorMode: normalizeMirrorMode(paintLayer.mirrorMode),
     props,
   };
 }

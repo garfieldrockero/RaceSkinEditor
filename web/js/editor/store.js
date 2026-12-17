@@ -11,7 +11,7 @@
 // Las acciones no válidas lanzan TypeError o IoError y no cambian nada.
 
 import { BLEND_MODES } from '../io/project.js';
-import { LAYER_TYPE_NAMES, validateLayerProps } from './layers.js';
+import { LAYER_TYPE_NAMES, MIRROR_MODES, normalizeMirrorMode, validateLayerProps } from './layers.js';
 
 export const MAX_HISTORY = 100;
 // Los mapas de bits que solo retiene el historial (una pincelada de 2048x2048 son 16 MiB): al pasarse se
@@ -27,7 +27,7 @@ export function canAddLayer(doc) {
 const MAX_ASSETS = 200;
 const MAX_STRING = 200;
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
-const PATCH_KEYS = new Set(['name', 'visible', 'locked', 'opacity', 'blend', 'mirror', 'props']);
+const PATCH_KEYS = new Set(['name', 'visible', 'locked', 'opacity', 'blend', 'mirror', 'mirrorMode', 'props']);
 
 /** ¿Sirve este texto como id de capa o de recurso? */
 export function isValidId(id) {
@@ -65,7 +65,12 @@ function importDoc(doc) {
   if (!Array.isArray(doc.layers) || !Array.isArray(doc.spec?.layers)) {
     throw new TypeError('El documento necesita las listas layers y spec.layers.');
   }
-  const copy = (layer) => deepFreeze({ mirror: false, ...structuredClone(layer) });
+  const copy = (layer) => {
+    const cloned = structuredClone(layer);
+    return deepFreeze({
+      mirror: false, ...cloned, mirrorMode: normalizeMirrorMode(cloned.mirrorMode),
+    });
+  };
   return makeDoc(
     { format: 'skinsiracing-project', version: 1, car: doc.car, size: doc.size },
     doc.layers.map(copy),
@@ -151,6 +156,9 @@ function checkFields(layer) {
   for (const key of ['visible', 'locked', 'mirror']) {
     if (typeof layer[key] !== 'boolean') throw new TypeError(`«${key}» debe ser verdadero o falso.`);
   }
+  if (!MIRROR_MODES.includes(layer.mirrorMode)) {
+    throw new TypeError('«mirrorMode» debe ser legible o espejo.');
+  }
   if (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1) {
     throw new TypeError('La opacidad debe estar entre 0 y 1.');
   }
@@ -174,6 +182,7 @@ function addLayer(doc, target, action) {
     opacity: input.opacity ?? 1,
     blend: input.blend ?? 'source-over',
     mirror: input.mirror ?? false,
+    mirrorMode: normalizeMirrorMode(input.mirrorMode),
     props: structuredClone(input.props),
   };
   checkFields(layer);
@@ -193,6 +202,7 @@ function updateLayer(doc, target, action) {
   }
   const old = list[index];
   const layer = { ...old, ...action.patch };
+  layer.mirrorMode = normalizeMirrorMode(layer.mirrorMode);
   // props se mezcla en un nivel: el parche solo trae lo que cambia.
   if (action.patch.props !== undefined) {
     layer.props = { ...old.props, ...structuredClone(action.patch.props) };

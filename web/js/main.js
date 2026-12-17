@@ -91,6 +91,7 @@ const importDialog = document.getElementById('dlg-import');
 const confirmBox = document.getElementById('dlg-confirm');
 const importButton = document.querySelector('[data-open-dialog="dlg-import"]');
 const saveButton = document.querySelector('[data-action="save"]');
+const newButton = document.querySelector('[data-action="new"]');
 const openButton = document.querySelector('[data-action="open"]');
 const projectInput = document.getElementById('project-file');
 const emptyPanel = document.querySelector('[data-field="empty-paint"]');
@@ -873,6 +874,32 @@ async function saveProject() {
   }
 }
 
+// Deja el coche abierto con su documento de partida, sin selección ni historial. El modelo 3D importado no se toca.
+async function newProject() {
+  if (!app.ready || paintTool.busy()) return;
+  if (unsaved() && !(await confirmDialog(confirmBox, {
+    title: 'Nuevo proyecto',
+    message: '¿Empezar un proyecto nuevo? Se quitarán todas las capas de este coche. ' +
+      'Si quieres conservar el diseño, guárdalo antes con «Guardar proyecto».',
+    accept: 'Empezar de nuevo',
+  }))) return;
+  if (!app.ready || paintTool.busy()) return;
+  app.errors.length = 0;
+  alerts.clear();
+  placement.cancel();
+  paintTool.cancel();
+  propsPanel.reset();
+  paintTool.forget();
+  showDoc(defaultDoc(car, template.patterns, template.patternColors));
+  store.dispatch({ type: 'select', id: null });
+  savedDoc = store.getState().doc;
+  setLivery(DEFAULT_NAME);
+  autosaver?.schedule(car.key, store.getState().doc);
+  renderPanels();
+  compose();
+  say('Proyecto nuevo');
+}
+
 // Valida y decodifica todo antes de tocar nada. Devuelve false si la persona no quiere sustituir.
 async function openProject(file) {
   const { project, assets } = await unpackProject(await readFile(file, MAX_PROJECT_BYTES));
@@ -961,6 +988,7 @@ function setBusy(busy) {
   toolbar.inert = busy;
   exportButton.disabled = busy;
   importButton.disabled = busy;
+  newButton.disabled = busy;
   openButton.disabled = busy;
   saveButton.disabled = busy;
   viewport.setAttribute('aria-busy', String(busy));
@@ -1497,7 +1525,7 @@ function bindTooltips() {
     if (tool === SYMMETRY.id) symmetryTip = { tip, info: TOOLTIPS.symmetry };
   }
   const below = {
-    car: carButton, undo: undoButton, redo: redoButton, import: importButton, open: openButton,
+    car: carButton, undo: undoButton, redo: redoButton, import: importButton, new: newButton, open: openButton,
     save: saveButton, help: helpButton, export: exportButton, guides: guidesButton,
     view3d: document.querySelector('[data-view-mode="3d"]'),
     view2d: document.querySelector('[data-view-mode="2d"]'),
@@ -1570,6 +1598,7 @@ function bindUi() {
   exportCustomer.addEventListener('input', syncExportNeedId);
   syncExportNeedId();
   bindImport(importDialog, { onImport });
+  newButton.addEventListener('click', newProject);
   saveButton.addEventListener('click', saveProject);
   nameInput.addEventListener('change', () => {
     if (car) setLivery(nameInput.value.trim());

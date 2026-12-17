@@ -48,10 +48,23 @@ export const TOOLTIPS = {
   undo: { title: 'Deshacer', key: 'Ctrl+Z' },
   redo: { title: 'Rehacer', key: 'Ctrl+Mayús+Z' },
   import: { title: 'Importar', text: 'Trae un TGA, una imagen o un proyecto.' },
+  new: { title: 'Nuevo proyecto', text: 'Empezar un diseño nuevo en este coche' },
   open: { title: 'Abrir proyecto', text: 'Sigue un diseño que guardaste en un fichero.' },
   save: { title: 'Guardar proyecto', key: 'Ctrl+S', text: 'Guarda el diseño en un fichero para seguir otro día.' },
   help: { title: 'Ayuda', text: 'Tutorial y atajos de teclado.' },
   export: { title: 'Exportar', text: 'Crea los ficheros para el simulador o Trading Paints.' },
+  templateDownload: {
+    title: 'Descargar plantilla',
+    text: 'ZIP con la plantilla para dibujar, las zonas pintables, un ejemplo de colores y las instrucciones.',
+  },
+  designImport: {
+    title: 'Importar diseño propio',
+    text: 'Elige un PNG o JPG cuadrado hecho sobre la plantilla. Se guarda en este navegador.',
+  },
+  designDelete: {
+    title: 'Borrar diseño propio',
+    text: 'Lo quita de tus diseños guardados en este navegador.',
+  },
 
   view3d: { title: 'Solo 3D', key: '1' },
   view2d: { title: 'Solo plantilla', key: '2' },
@@ -75,6 +88,10 @@ export const TOOLTIPS = {
   flipY: {
     title: 'Voltear vertical',
     text: 'Refleja la capa de arriba abajo sobre su propio centro.',
+  },
+  mirrorMode: {
+    title: 'Copia simétrica',
+    text: 'Legible: la copia se lee bien (textos, dorsal, logos). Espejo: la copia es el reflejo exacto (dibujos simétricos)',
   },
 };
 

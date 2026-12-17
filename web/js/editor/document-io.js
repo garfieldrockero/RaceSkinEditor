@@ -9,7 +9,8 @@ const DEFAULT_NAME = 'Diseño sin título';
 function usedAssets(doc) {
   const ids = new Set();
   for (const layer of [...doc.layers, ...doc.spec.layers]) {
-    if ((layer.type === 'image' || layer.type === 'raster') && typeof layer.props?.asset === 'string') {
+    if ((layer.type === 'image' || layer.type === 'raster' || layer.type === 'pattern')
+      && typeof layer.props?.asset === 'string') {
       ids.add(layer.props.asset);
     }
   }
