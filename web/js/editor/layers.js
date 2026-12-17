@@ -15,6 +15,79 @@ import { IoError } from '../io/errors.js';
 // El modo de la copia simétrica (campo `mirrorMode` de la capa) se valida también desde aquí.
 export { MIRROR_MODES, normalizeMirrorMode, normalizeTint };
 
+const STICKER_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+/** Valores iniciales de los efectos de pegatina de un texto (los usa el panel de propiedades). */
+export const STICKER_DEFAULTS = Object.freeze({
+  plate: Object.freeze({ color: '#ffffff', padding: 24, radius: 16 }),
+  outline: Object.freeze({ color: '#000000', width: 6 }),
+  cutBorder: Object.freeze({ color: '#ffffff', width: 18 }),
+  shadow: Object.freeze({ color: '#000000', blur: 12, dx: 6, dy: 6, opacity: 0.5 }),
+});
+
+function stickerObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function stickerColor(value) {
+  return typeof value === 'string' && STICKER_COLOR_RE.test(value) ? value : null;
+}
+
+function stickerRange(value, min, max) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+/** Placa de fondo: null si falta o algo no es válido. */
+export function normalizePlate(value) {
+  if (!stickerObject(value)) return null;
+  const color = stickerColor(value.color);
+  const padding = stickerRange(value.padding, 0, 400);
+  const radius = stickerRange(value.radius, 0, 400);
+  if (color === null || padding === null || radius === null) return null;
+  return { color, padding, radius };
+}
+
+/** Contorno de las letras: null si falta o algo no es válido. */
+export function normalizeOutline(value) {
+  if (!stickerObject(value)) return null;
+  const color = stickerColor(value.color);
+  const width = stickerRange(value.width, 1, 100);
+  if (color === null || width === null) return null;
+  return { color, width };
+}
+
+/** Borde recortado: null si falta o algo no es válido; el color ausente queda blanco. */
+export function normalizeCutBorder(value) {
+  if (!stickerObject(value)) return null;
+  const color = value.color === undefined ? '#ffffff' : stickerColor(value.color);
+  const width = stickerRange(value.width, 1, 200);
+  if (color === null || width === null) return null;
+  return { color, width };
+}
+
+/** Sombra del conjunto: null si falta o algo no es válido. */
+export function normalizeShadow(value) {
+  if (!stickerObject(value)) return null;
+  const color = stickerColor(value.color);
+  const blur = stickerRange(value.blur, 0, 100);
+  const dx = stickerRange(value.dx, -200, 200);
+  const dy = stickerRange(value.dy, -200, 200);
+  const opacity = stickerRange(value.opacity, 0, 1);
+  if (color === null || blur === null || dx === null || dy === null || opacity === null) return null;
+  return { color, blur, dx, dy, opacity };
+}
+
+/** Las cuatro propiedades de estilo de pegatina de una capa de texto, ya saneadas. */
+export function normalizeTextSticker(props) {
+  const p = stickerObject(props) ? props : {};
+  return {
+    plate: normalizePlate(p.plate),
+    outline: normalizeOutline(p.outline),
+    cutBorder: normalizeCutBorder(p.cutBorder),
+    shadow: normalizeShadow(p.shadow),
+  };
+}
+
 /** Fuentes del sistema admitidas en capas de texto. `id` es lo que se guarda en props.font. */
 export const FONTS = Object.freeze([
   ['system-ui', 'system-ui, sans-serif'],
@@ -169,7 +242,10 @@ const VALIDATORS = new Map([
     }
     optionalBool(p, 'flipX');
     optionalBool(p, 'flipY');
-    return pickProps(p, ['text', 'font', 'size', 'weight', 'x', 'y', 'rotation', 'color', 'align', 'flipX', 'flipY']);
+    return {
+      ...pickProps(p, ['text', 'font', 'size', 'weight', 'x', 'y', 'rotation', 'color', 'align', 'flipX', 'flipY']),
+      ...normalizeTextSticker(p),
+    };
   }],
   ['image', (p, ctx) => {
     assetRef(p, ctx);

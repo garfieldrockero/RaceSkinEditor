@@ -6,7 +6,7 @@ import { rangeNumber } from './range-number.js';
 import { attachTooltip } from './tooltips.js';
 import { TOOLTIPS } from './help-texts.js';
 import { isLocked, setLocked, onChange, scaleWithAspect } from './aspect-lock.js';
-import { FLIP_TYPES, normalizeMirrorMode, normalizeTint } from '../editor/layers.js';
+import { FLIP_TYPES, STICKER_DEFAULTS, normalizeMirrorMode, normalizeTint } from '../editor/layers.js';
 
 const BOXED_TYPES = new Set(['rect', 'ellipse', 'text', 'image']);
 const MIRROR_MODE_OPTIONS = [['legible', 'Legible'], ['espejo', 'Espejo']];
@@ -338,6 +338,88 @@ export function createPropsPanel(body, api) {
     return [label, field.element];
   }
 
+  const isEffectOn = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+  function stickerPatch(layer, key, changes) {
+    const current = layer.props[key];
+    if (!isEffectOn(current)) return { props: {} };
+    return { props: { [key]: { ...current, ...changes } } };
+  }
+
+  function stickerColorRow(label, key, fallback) {
+    return colorRow(label,
+      (layer) => {
+        const effect = layer.props[key];
+        return typeof effect?.color === 'string' ? effect.color : fallback;
+      },
+      (value, layer) => stickerPatch(layer, key, { color: value }));
+  }
+
+  // `factor` convierte entre lo que se ve (0..100 %) y lo que se guarda (0..1).
+  function stickerRange(label, key, field, { min, max, unit, fallback, factor = 1 }) {
+    return rangeField(label, {
+      min, max, unit,
+      read: (layer) => {
+        const value = layer.props[key]?.[field];
+        const actual = typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+        return actual * factor;
+      },
+      toPatch: (value, layer) => stickerPatch(layer, key, { [field]: value / factor }),
+    });
+  }
+
+  function stickerCheck(label, key, tip) {
+    const id = uid('prop');
+    const check = h('input', { type: 'checkbox', id });
+    attachTooltip(check, tip, { sides: ['left', 'top'] });
+    const element = h('label', { class: 'prop-check', for: id }, check, h('span', { text: label }));
+    check.addEventListener('change', () => {
+      const layer = api.getLayer();
+      if (!layer) return;
+      const value = check.checked ? { ...STICKER_DEFAULTS[key] } : null;
+      api.patch(layer.id, { props: { [key]: value } });
+    });
+    return { check, element };
+  }
+
+  function stickerGroup() {
+    const effectBlock = (key, label, tip, fields) => {
+      const { check, element } = stickerCheck(label, key, tip);
+      const box = h('div', { class: 'prop-group' }, ...fields());
+      box.hidden = true;
+      box.style.display = 'none';
+      syncers.push((layer) => {
+        const active = isEffectOn(layer.props[key]);
+        check.checked = active;
+        box.hidden = !active;
+        box.style.display = active ? '' : 'none';
+      });
+      return [element, box];
+    };
+    return h('fieldset', { class: 'prop-group' },
+      h('legend', { class: 'prop-legend', text: 'Estilo pegatina' }),
+      ...effectBlock('plate', 'Placa de fondo', TOOLTIPS.stickerPlate, () => [
+        stickerColorRow('Color', 'plate', '#ffffff'),
+        stickerRange('Relleno', 'plate', 'padding', { min: 0, max: 400, unit: 'px', fallback: 24 }),
+        stickerRange('Esquinas', 'plate', 'radius', { min: 0, max: 400, unit: 'px', fallback: 16 }),
+      ]),
+      ...effectBlock('outline', 'Contorno', TOOLTIPS.stickerOutline, () => [
+        stickerColorRow('Color', 'outline', '#000000'),
+        stickerRange('Grosor', 'outline', 'width', { min: 1, max: 100, unit: 'px', fallback: 6 }),
+      ]),
+      ...effectBlock('cutBorder', 'Borde recortado', TOOLTIPS.stickerCutBorder, () => [
+        stickerColorRow('Color', 'cutBorder', '#ffffff'),
+        stickerRange('Grosor', 'cutBorder', 'width', { min: 1, max: 200, unit: 'px', fallback: 18 }),
+      ]),
+      ...effectBlock('shadow', 'Sombra', TOOLTIPS.stickerShadow, () => [
+        stickerColorRow('Color', 'shadow', '#000000'),
+        stickerRange('Desenfoque', 'shadow', 'blur', { min: 0, max: 100, unit: 'px', fallback: 12 }),
+        stickerRange('Desplazado X', 'shadow', 'dx', { min: -200, max: 200, unit: 'px', fallback: 6 }),
+        stickerRange('Desplazado Y', 'shadow', 'dy', { min: -200, max: 200, unit: 'px', fallback: 6 }),
+        stickerRange('Opacidad', 'shadow', 'opacity', { min: 0, max: 100, unit: '%', fallback: 0.5, factor: 100 }),
+      ]));
+  }
+
   function listButton(iconName, label, disabled, onClick) {
     return h('button', {
       type: 'button',
@@ -434,6 +516,7 @@ export function createPropsPanel(body, api) {
         oneColor(),
         pair(numberField('X', 'x'), numberField('Y', 'y')),
         rotation(),
+        stickerGroup(),
       ];
     }],
     ['image', () => [

@@ -303,6 +303,45 @@ test('decal: el relleno no se cuela, el texto va al decal con alfa 0 de fondo y 
   assertEqual(back.data[3], 0);
 });
 
+test('decal: el texto con estilo pegatina sale completo en el decal', () => {
+  const size = 64;
+  const fillLayer = {
+    id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, mirrorMode: 'legible', props: { color: '#303030' },
+  };
+  const stickerText = {
+    id: 'l2', type: 'text', name: 'Pegatina', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, mirrorMode: 'legible',
+    props: {
+      text: '█', font: 'monospace', size: 28, weight: 400, x: 32, y: 32, rotation: 0, color: '#ffffff', align: 'center',
+      plate: { color: '#0000ff', padding: 6, radius: 0 },
+      outline: { color: '#00ff00', width: 6 },
+      cutBorder: { color: '#ff0000', width: 10 },
+    },
+  };
+  const doc = { ...createEmptyDoc('mx52016', size), layers: [fillLayer, stickerText] };
+  const split = splitDecalDoc(doc);
+  assertEqual(split.hasDecal, true);
+  assertEqual(split.decalDoc.layers.length, 1);
+  const compositor = createCompositor({ size, getTemplateImage: () => null });
+  assertEqual(compositor.render({ doc: split.decalDoc }, 'paint').length, 0);
+  const data = compositor.canvas.getContext('2d').getImageData(0, 0, size, size).data;
+  let plate = 0;
+  let outline = 0;
+  let border = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    if (b > 200 && r < 60 && g < 60) plate++;
+    if (g > 200 && r < 60 && b < 60) outline++;
+    if (r > 200 && g < 60 && b < 60) border++;
+  }
+  assert(plate > 0, 'la placa debe salir en el decal');
+  assert(outline > 0, 'el contorno debe salir en el decal');
+  assert(border > 0, 'el borde recortado debe salir en el decal');
+  assertEqual(data[3], 0, 'el fondo del decal queda transparente');
+});
+
 function fakeDirectory(existing = []) {
   const files = new Map(existing.map((name) => [name, null]));
   return {

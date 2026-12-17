@@ -12,12 +12,16 @@
 // puro de todo el contenido, sin ese giro extra: simétrico como en un espejo.
 
 import { BLEND_MODES, normalizeTint } from '../io/project.js';
-import { FONT_CSS, SPEC_BASE_FILE, patternFile, validateLayerProps } from './layers.js';
+import { FONT_CSS, SPEC_BASE_FILE, normalizeTextSticker, patternFile, validateLayerProps } from './layers.js';
+import { hasStickerEffects, stickerBounds } from './sticker.js';
 
 const BLEND_SET = new Set(BLEND_MODES);
 const RECOLORED_CACHE = 4; // cada entrada de 2048x2048 son 16 MiB
 const SOURCE_CACHE = 2;
 const TINTED_CACHE = 4; // siluetas teñidas de capas de imagen, por imagen, tamaño y color
+const STICKER_CACHE = 6;
+const MAX_STICKER_CACHE_PIXELS = 16 * 1024 * 1024; // 64 MiB de lienzos como mucho
+const MAX_STICKER_SIDE = 8192;
 const DEG = Math.PI / 180;
 
 function parseColor(hex) {
@@ -50,9 +54,13 @@ export function recolorPixels(data, colors) {
 }
 
 function newCanvas(size) {
+  return canvasOfSize(size, size);
+}
+
+function canvasOfSize(width, height) {
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = width;
+  canvas.height = height;
   return canvas;
 }
 
@@ -67,6 +75,9 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
   let version = 0;
   let scratch = null; // para capas que necesitan varios trazos
   let mirrored = null; // capa y reflejo juntos, cuando hay opacidad o fusión
+  let measureCtx = null;
+  const stickerCache = []; // { props, entry, pixels }, el más reciente primero
+  let stickerPixels = 0;
   const sources = []; // { image, data: ImageData }
   const recolored = []; // { image, key, canvas }
   const tinted = []; // { image, key, canvas }
@@ -183,6 +194,126 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
     c.translate(-cx, -cy);
   }
 
+  // Dibuja la pegatina en un lienzo auxiliar, sin girar ni voltear: eso lo hace el pintor al aplicar
+  // la transformación de la capa. Devuelve { canvas, x, y, ink } o null si es demasiado grande.
+  function buildSticker(props, sticker) {
+    measureCtx ??= document.createElement('canvas').getContext('2d');
+    measureCtx.font = `${props.weight} ${props.size}px ${FONT_CSS.get(props.font)}`;
+    measureCtx.textAlign = props.align;
+    measureCtx.textBaseline = 'middle';
+    const m = measureCtx.measureText(props.text);
+    const ink = {
+      left: m.actualBoundingBoxLeft,
+      right: m.actualBoundingBoxRight,
+      ascent: m.actualBoundingBoxAscent,
+      descent: m.actualBoundingBoxDescent,
+    };
+    const bounds = stickerBounds(ink, sticker);
+    const x0 = Math.floor(props.x + bounds.minX);
+    const y0 = Math.floor(props.y + bounds.minY);
+    const width = Math.ceil(props.x + bounds.maxX) - x0;
+    const height = Math.ceil(props.y + bounds.maxY) - y0;
+    if (!(width > 0 && height > 0)) return null;
+    if (width > MAX_STICKER_SIDE || height > MAX_STICKER_SIDE || width * height > MAX_STICKER_CACHE_PIXELS) {
+      return null; // un texto absurdo se dibuja sin pegatina para no reservar un lienzo enorme
+    }
+    const body = canvasOfSize(width, height);
+    const b = body.getContext('2d');
+    b.translate(-x0, -y0);
+    b.font = `${props.weight} ${props.size}px ${FONT_CSS.get(props.font)}`;
+    b.textAlign = props.align;
+    b.textBaseline = 'middle';
+    const textX = props.x;
+    const textY = props.y;
+    const textLeft = textX - ink.left;
+    const textTop = textY - ink.ascent;
+    const textWidth = ink.left + ink.right;
+    const textHeight = ink.ascent + ink.descent;
+    let plateRect = null;
+    if (sticker.plate) {
+      const pw = textWidth + sticker.plate.padding * 2;
+      const ph = textHeight + sticker.plate.padding * 2;
+      if (pw > 0 && ph > 0) {
+        plateRect = {
+          x: textLeft - sticker.plate.padding,
+          y: textTop - sticker.plate.padding,
+          w: pw,
+          h: ph,
+          radius: Math.min(sticker.plate.radius, pw / 2, ph / 2),
+        };
+      }
+    }
+    if (sticker.cutBorder) {
+      b.strokeStyle = sticker.cutBorder.color;
+      b.lineWidth = sticker.cutBorder.width;
+      b.lineJoin = 'round';
+      b.lineCap = 'round';
+      if (plateRect) {
+        b.beginPath();
+        b.roundRect(plateRect.x, plateRect.y, plateRect.w, plateRect.h, plateRect.radius);
+        b.stroke();
+      }
+      b.strokeText(props.text, textX, textY);
+    }
+    if (plateRect) {
+      b.fillStyle = sticker.plate.color;
+      b.beginPath();
+      b.roundRect(plateRect.x, plateRect.y, plateRect.w, plateRect.h, plateRect.radius);
+      b.fill();
+    }
+    if (sticker.outline) {
+      b.strokeStyle = sticker.outline.color;
+      b.lineWidth = sticker.outline.width;
+      b.lineJoin = 'round';
+      b.lineCap = 'round';
+      b.strokeText(props.text, textX, textY);
+    }
+    b.fillStyle = props.color;
+    b.fillText(props.text, textX, textY);
+
+    let out = body;
+    if (sticker.shadow && sticker.shadow.opacity > 0) {
+      const final = canvasOfSize(width, height);
+      const f = final.getContext('2d');
+      const [r, g, bl] = parseColor(sticker.shadow.color);
+      f.save();
+      f.shadowColor = `rgba(${r}, ${g}, ${bl}, ${sticker.shadow.opacity})`;
+      f.shadowBlur = sticker.shadow.blur;
+      // La fuente se dibuja fuera del lienzo: solo su sombra cae dentro, en (dx, dy).
+      const away = width + 4;
+      f.shadowOffsetX = sticker.shadow.dx + away;
+      f.shadowOffsetY = sticker.shadow.dy;
+      f.drawImage(body, -away, 0);
+      f.restore();
+      f.drawImage(body, 0, 0);
+      out = final;
+    }
+    return { canvas: out, x: x0, y: y0, ink };
+  }
+
+  function stickerEntry(props, sticker) {
+    const at = stickerCache.findIndex((item) => item.props === props);
+    if (at >= 0) {
+      const [hit] = stickerCache.splice(at, 1);
+      stickerCache.unshift(hit);
+      return hit.entry;
+    }
+    const entry = buildSticker(props, sticker);
+    if (!entry) return null;
+    const pixels = entry.canvas.width * entry.canvas.height;
+    if (pixels <= MAX_STICKER_CACHE_PIXELS) {
+      stickerCache.unshift({ props, entry, pixels });
+      stickerPixels += pixels;
+      while (stickerCache.length > STICKER_CACHE || stickerPixels > MAX_STICKER_CACHE_PIXELS) {
+        const old = stickerCache.pop();
+        stickerPixels -= old.pixels;
+        old.entry.canvas.width = 1;
+        old.entry.canvas.height = 1;
+      }
+    }
+    return entry;
+  }
+
   // `unmirror`: es la copia de un texto o una imagen en modo 'legible', y hay que deshacer el espejo del contenido.
   const painters = new Map([
     ['fill', (ctx, p) => {
@@ -219,6 +350,22 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       ctx.fillRect(0, 0, size, size);
     }],
     ['text', (ctx, p, _doc, unmirror) => {
+      const sticker = normalizeTextSticker(p);
+      const entry = hasStickerEffects(sticker) ? stickerEntry(p, sticker) : null;
+      if (entry) {
+        rotateAbout(ctx, p.x, p.y, p.rotation);
+        const sx = (p.flipX === true ? -1 : 1) * (unmirror ? -1 : 1);
+        const sy = p.flipY === true ? -1 : 1;
+        if (sx !== 1 || sy !== 1) {
+          flipAbout(ctx,
+            p.x + (entry.ink.right - entry.ink.left) / 2,
+            p.y + (entry.ink.descent - entry.ink.ascent) / 2,
+            sx, sy);
+        }
+        ctx.drawImage(entry.canvas, entry.x, entry.y);
+        return;
+      }
+      // Sin efectos (o si la pegatina no cabe): dibujo directo, igual que antes.
       rotateAbout(ctx, p.x, p.y, p.rotation);
       ctx.font = `${p.weight} ${p.size}px ${FONT_CSS.get(p.font)}`;
       ctx.textAlign = p.align;

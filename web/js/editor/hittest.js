@@ -7,7 +7,8 @@
 // Solo tienen caja los tipos con forma propia: rect, ellipse, text e image. Los que cubren toda la
 // plantilla (fill, pattern, stripes, gradient, raster) no se seleccionan haciendo clic.
 
-import { FONT_CSS } from './layers.js';
+import { FONT_CSS, normalizeTextSticker } from './layers.js';
+import { stickerBounds } from './sticker.js';
 
 const DEG = Math.PI / 180;
 
@@ -59,10 +60,11 @@ export function layerBox(layer, { measureText, assets }) {
     }
     case 'text': {
       const m = measureText(p);
-      const ox = (m.right - m.left) / 2;
-      const oy = (m.descent - m.ascent) / 2;
+      const b = stickerBounds(m, normalizeTextSticker(p));
+      const ox = (b.minX + b.maxX) / 2;
+      const oy = (b.minY + b.maxY) / 2;
       const offset = rotateVec(ox, oy, p.rotation);
-      return box(p.x + offset.x, p.y + offset.y, m.left + m.right, m.ascent + m.descent, p.rotation, ox, oy);
+      return box(p.x + offset.x, p.y + offset.y, b.maxX - b.minX, b.maxY - b.minY, p.rotation, ox, oy);
     }
     default:
       return null;

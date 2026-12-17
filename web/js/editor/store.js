@@ -12,7 +12,7 @@
 
 import { BLEND_MODES } from '../io/project.js';
 import {
-  LAYER_TYPE_NAMES, MIRROR_MODES, normalizeMirrorMode, normalizeTint, validateLayerProps,
+  LAYER_TYPE_NAMES, MIRROR_MODES, normalizeMirrorMode, normalizeTextSticker, normalizeTint, validateLayerProps,
 } from './layers.js';
 
 export const MAX_HISTORY = 100;
@@ -62,6 +62,14 @@ function makeDoc(base, layers, specLayers, assets) {
   });
 }
 
+// Deja normalizadas las propiedades opcionales que no rechazan valores raros, como el tinte o la pegatina.
+function normalizedProps(type, props) {
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) return props;
+  if (type === 'image') return { ...props, tint: normalizeTint(props.tint) };
+  if (type === 'text') return { ...props, ...normalizeTextSticker(props) };
+  return props;
+}
+
 function importDoc(doc) {
   if (doc === null || typeof doc !== 'object') throw new TypeError('Documento no válido.');
   if (!Array.isArray(doc.layers) || !Array.isArray(doc.spec?.layers)) {
@@ -69,10 +77,7 @@ function importDoc(doc) {
   }
   const copy = (layer) => {
     const cloned = structuredClone(layer);
-    if (cloned.type === 'image' && cloned.props !== null && typeof cloned.props === 'object'
-      && !Array.isArray(cloned.props)) {
-      cloned.props = { ...cloned.props, tint: normalizeTint(cloned.props.tint) };
-    }
+    cloned.props = normalizedProps(cloned.type, cloned.props);
     return deepFreeze({
       mirror: false, ...cloned, mirrorMode: normalizeMirrorMode(cloned.mirrorMode),
     });
@@ -179,10 +184,7 @@ function addLayer(doc, target, action) {
   if (!ID_RE.test(id) || [...doc.layers, ...doc.spec.layers].some((l) => l.id === id)) {
     throw new TypeError('addLayer: id de capa no válido o repetido.');
   }
-  const props = structuredClone(input.props);
-  if (input.type === 'image' && props !== null && typeof props === 'object' && !Array.isArray(props)) {
-    props.tint = normalizeTint(props.tint);
-  }
+  const props = normalizedProps(input.type, structuredClone(input.props));
   const layer = {
     id,
     type: input.type,
@@ -215,11 +217,7 @@ function updateLayer(doc, target, action) {
   layer.mirrorMode = normalizeMirrorMode(layer.mirrorMode);
   // props se mezcla en un nivel: el parche solo trae lo que cambia.
   if (action.patch.props !== undefined) {
-    layer.props = { ...old.props, ...structuredClone(action.patch.props) };
-    if (layer.type === 'image' && layer.props !== null && typeof layer.props === 'object'
-      && !Array.isArray(layer.props)) {
-      layer.props = { ...layer.props, tint: normalizeTint(layer.props.tint) };
-    }
+    layer.props = normalizedProps(layer.type, { ...old.props, ...structuredClone(action.patch.props) });
   }
   checkFields(layer);
   if (action.patch.props !== undefined) validateLayerProps(layer.type, layer.props, doc.assets);

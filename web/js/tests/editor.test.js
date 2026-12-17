@@ -296,7 +296,10 @@ const VALID_PROPS = {
   ellipse: { cx: 0, cy: 0, rx: 1, ry: 1, rotation: 0, color: '#000000' },
   stripes: { angle: 45, width: 10, gap: 10, offset: 0, colors: ['#000000'] },
   gradient: { x0: 0, y0: 0, x1: 1, y1: 1, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#ffffff' }] },
-  text: { text: '7', font: 'sans-serif', size: 20, weight: 700, x: 0, y: 0, rotation: 0, color: '#000000', align: 'center' },
+  text: {
+    text: '7', font: 'sans-serif', size: 20, weight: 700, x: 0, y: 0, rotation: 0, color: '#000000', align: 'center',
+    plate: null, outline: null, cutBorder: null, shadow: null,
+  },
   image: { asset: 'a1', x: 0, y: 0, w: 1, h: 1, rotation: 0, tint: null },
   pattern: { index: 3, colors: ['#000000', '#111111', '#222222'] },
   raster: { asset: 'a1' },
@@ -446,6 +449,64 @@ test('layers: tint de imagen válido, no válido a null y ausente a null', () =>
   }
 });
 
+test('layers: estilo pegatina válido, fuera de rango a null y ausente a null', () => {
+  const baseText = { ...VALID_PROPS.text };
+  delete baseText.plate;
+  delete baseText.outline;
+  delete baseText.cutBorder;
+  delete baseText.shadow;
+  const projectOf = (extra) => ({
+    format: 'skinsiracing-project', version: 1, car: 'mx52016', size: 2048,
+    layers: [{
+      id: 'l1', type: 'text', name: 'Texto', visible: true, locked: false, opacity: 1, blend: 'source-over',
+      props: { ...baseText, ...extra },
+    }],
+    spec: { layers: [] }, assets: {},
+  });
+  const clean = (extra) => validateProject(projectOf(extra)).layers[0].props;
+
+  const all = {
+    plate: { color: '#112233', padding: 0, radius: 400 },
+    outline: { color: '#445566', width: 100 },
+    cutBorder: { color: '#778899', width: 200 },
+    shadow: { color: '#aabbcc', blur: 100, dx: -200, dy: 200, opacity: 1 },
+  };
+  assertDeepEqual(
+    (({ plate, outline, cutBorder, shadow }) => ({ plate, outline, cutBorder, shadow }))(clean(all)),
+    all,
+  );
+  assertEqual(clean({}).plate, null);
+  assertEqual(clean({}).outline, null);
+  assertEqual(clean({}).cutBorder, null);
+  assertEqual(clean({}).shadow, null);
+  assertDeepEqual(clean({ cutBorder: { width: 18 } }).cutBorder, { color: '#ffffff', width: 18 });
+  assertEqual(clean({ shadow: { color: '#000000', blur: 0, dx: 0, dy: 0, opacity: 0 } }).shadow.opacity, 0);
+
+  const bads = [
+    { plate: { color: '#112233', padding: 401, radius: 0 } },
+    { plate: { color: '#112233', padding: -1, radius: 0 } },
+    { plate: { color: 'rojo', padding: 0, radius: 0 } },
+    { plate: { color: '#112233', padding: 0 } },
+    { plate: 'si' },
+    { outline: { color: '#000000', width: 0 } },
+    { outline: { color: '#000000', width: 101 } },
+    { outline: { color: '#000000aa', width: 5 } },
+    { outline: null },
+    { cutBorder: { color: '#000000', width: 201 } },
+    { cutBorder: { color: '#000000', width: 0 } },
+    { cutBorder: { color: 'blanco', width: 10 } },
+    { shadow: { color: '#000000', blur: 101, dx: 0, dy: 0, opacity: 0.5 } },
+    { shadow: { color: '#000000', blur: 0, dx: 201, dy: 0, opacity: 0.5 } },
+    { shadow: { color: '#000000', blur: 0, dx: 0, dy: -201, opacity: 0.5 } },
+    { shadow: { color: '#000000', blur: 0, dx: 0, dy: 0, opacity: 1.1 } },
+    { shadow: { color: '#000000', blur: 0, dx: 0, dy: 0 } },
+  ];
+  for (const bad of bads) {
+    const key = Object.keys(bad)[0];
+    assertEqual(clean(bad)[key], null, JSON.stringify(bad));
+  }
+});
+
 // ---------------------------------------------------------------- compositor
 
 test('compositor: fill, rect y elipse', () => {
@@ -505,6 +566,98 @@ test('compositor: texto', () => {
   assertEqual(warnings.length, 0);
   assertPixel(compositor, 32, 32, [255, 0, 0, 255]);
   assertPixel(compositor, 1, 1, [0, 0, 0, 0]);
+});
+
+/** Caja y número de píxeles que coinciden con un color (con tolerancia). */
+function colorBounds(compositor, color, tolerance = 12) {
+  const { data } = compositor.canvas.getContext('2d').getImageData(0, 0, SIZE, SIZE);
+  const result = { minX: SIZE, maxX: -1, minY: SIZE, maxY: -1, count: 0 };
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    if (Math.abs(data[i] - color[0]) > tolerance
+      || Math.abs(data[i + 1] - color[1]) > tolerance
+      || Math.abs(data[i + 2] - color[2]) > tolerance) continue;
+    const at = i / 4;
+    const x = at % SIZE;
+    const y = Math.floor(at / SIZE);
+    result.minX = Math.min(result.minX, x);
+    result.maxX = Math.max(result.maxX, x);
+    result.minY = Math.min(result.minY, y);
+    result.maxY = Math.max(result.maxY, y);
+    result.count++;
+  }
+  return result;
+}
+
+test('compositor: un texto sin estilo pegatina dibuja los mismos píxeles que antes', () => {
+  const props = { text: '█', font: 'monospace', size: 48, weight: 400, x: 32, y: 32, rotation: 0, color: '#ff0000', align: 'center' };
+  const { compositor, warnings } = renderLayers([{ type: 'text', props }]);
+  assertEqual(warnings.length, 0);
+  const reference = canvasOf(SIZE, SIZE, (c) => {
+    c.translate(32, 32);
+    c.rotate(0);
+    c.translate(-32, -32);
+    c.font = '400 48px monospace';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ff0000';
+    c.fillText('█', 32, 32);
+  });
+  const dataOf = (canvas) => canvas.getContext('2d').getImageData(0, 0, SIZE, SIZE).data;
+  assertDeepEqual(dataOf(compositor.canvas), dataOf(reference));
+  const explicitNulls = renderLayers([{
+    type: 'text', props: { ...props, plate: null, outline: null, cutBorder: null, shadow: null },
+  }]);
+  assertDeepEqual(dataOf(explicitNulls.compositor.canvas), dataOf(reference));
+});
+
+test('compositor: texto con placa pinta la placa alrededor del texto', () => {
+  const props = {
+    text: '█', font: 'monospace', size: 32, weight: 400, x: 32, y: 32, rotation: 0, color: '#ff0000', align: 'center',
+    plate: { color: '#0000ff', padding: 8, radius: 0 },
+  };
+  const { compositor, warnings } = renderLayers([{ type: 'text', props }]);
+  assertEqual(warnings.length, 0);
+  const red = colorBounds(compositor, [255, 0, 0]);
+  const blue = colorBounds(compositor, [0, 0, 255]);
+  assert(red.count > 0, 'hay relleno del texto');
+  assert(blue.count > 0, 'hay placa');
+  assert(blue.minX < red.minX - 2 && blue.maxX > red.maxX + 2
+    && blue.minY < red.minY - 2 && blue.maxY > red.maxY + 2, 'la placa rodea al texto');
+});
+
+test('compositor: texto con contorno pinta el contorno en el borde de las letras', () => {
+  const props = {
+    text: '█', font: 'monospace', size: 32, weight: 400, x: 32, y: 32, rotation: 0, color: '#ff0000', align: 'center',
+    outline: { color: '#0000ff', width: 12 },
+  };
+  const { compositor, warnings } = renderLayers([{ type: 'text', props }]);
+  assertEqual(warnings.length, 0);
+  const ink = createTextMeasurer()(props);
+  const red = colorBounds(compositor, [255, 0, 0]);
+  const blue = colorBounds(compositor, [0, 0, 255]);
+  assert(red.count > 0 && blue.count > 0, 'hay relleno y contorno');
+  assert(blue.minX < red.minX - 1 && blue.maxX > red.maxX + 1, 'el contorno sobresale del relleno');
+  const x = Math.min(SIZE - 1, Math.floor(props.x + ink.right + 3));
+  const y = Math.round(props.y);
+  const px = pixel(compositor, x, y);
+  assert(px[2] > 200 && px[0] < 60, `píxel de contorno (${x},${y}): [${px}]`);
+});
+
+test('compositor: borde recortado y sombra del conjunto', () => {
+  const props = {
+    text: '█', font: 'monospace', size: 32, weight: 400, x: 32, y: 32, rotation: 0, color: '#ffffff', align: 'center',
+    plate: { color: '#00ff00', padding: 6, radius: 4 },
+    cutBorder: { color: '#ff00ff', width: 16 },
+    shadow: { color: '#000000', blur: 0, dx: 10, dy: 10, opacity: 1 },
+  };
+  const { compositor, warnings } = renderLayers([{ type: 'text', props }]);
+  assertEqual(warnings.length, 0);
+  const magenta = colorBounds(compositor, [255, 0, 255], 30);
+  const black = colorBounds(compositor, [0, 0, 0], 12);
+  assert(magenta.count > 0, 'hay borde recortado');
+  assert(black.count > 0, 'hay sombra');
+  assert(black.maxX > magenta.maxX || black.maxY > magenta.maxY, 'la sombra se desplaza con el conjunto');
 });
 
 test('compositor: flipX y flipY voltean sobre el centro de la caja', () => {
@@ -923,6 +1076,19 @@ test('selección: el medidor de texto coincide con la tinta del compositor', () 
     assert(Math.abs(x + 0.5 - box.cx) <= box.w / 2 + 1 && Math.abs(y + 0.5 - box.cy) <= box.h / 2 + 1,
       `píxel (${x},${y}) fuera de la caja ${JSON.stringify(box)}`);
   }
+});
+
+test('selección: la caja del texto incluye placa, bordes y sombra', () => {
+  const plain = boxed(layerOf('text', TEXT));
+  const withSticker = boxed(layerOf('text', {
+    ...TEXT,
+    plate: { color: '#ffffff', padding: 20, radius: 0 },
+    outline: { color: '#000000', width: 10 },
+    cutBorder: { color: '#ffffff', width: 20 },
+    shadow: { color: '#000000', blur: 6, dx: 12, dy: -8, opacity: 1 },
+  }));
+  assert(withSticker.w > plain.w + 30, `ancho ${withSticker.w} frente a ${plain.w}`);
+  assert(withSticker.h > plain.h + 30, `alto ${withSticker.h} frente a ${plain.h}`);
 });
 
 test('transformar: mover', () => {
@@ -1378,6 +1544,40 @@ test('proyecto: documento → .skinproj → documento da los mismos píxeles', a
   assertEqual(after.assets.get('a1').name, 'logo.png');
   assertDeepEqual(renderDoc(after, 'paint'), renderDoc(before, 'paint'));
   assertDeepEqual(renderDoc(after, 'spec'), renderDoc(before, 'spec'));
+});
+
+test('proyecto: el estilo pegatina viaja en el proyecto y pinta igual', async () => {
+  const size = 512;
+  const stickerProps = {
+    text: '87', font: 'Arial Black', size: 48, weight: 900, x: 256, y: 256, rotation: 0, color: '#ffffff', align: 'center',
+    plate: { color: '#c00000', padding: 8, radius: 12 },
+    outline: { color: '#000000', width: 4 },
+    cutBorder: { color: '#ffffff', width: 10 },
+    shadow: { color: '#000000', blur: 4, dx: 3, dy: 3, opacity: 0.5 },
+  };
+  const store = storeWith([fill('#123456'), { type: 'text', props: stickerProps }], { size });
+  const before = store.getState().doc;
+  const codec = createDocCodec();
+  const { project, assets } = await codec.serialize(before);
+  const opened = await unpackProject(await packProject(project, assets));
+  const after = createStore(await createDocCodec().deserialize(opened.project, opened.assets)).getState().doc;
+  assert(sameLayers(before, after), 'las props de pegatina no sobreviven a la ida y vuelta');
+  assertDeepEqual(after.layers[1].props.plate, stickerProps.plate);
+  assertDeepEqual(after.layers[1].props.outline, stickerProps.outline);
+  assertDeepEqual(after.layers[1].props.cutBorder, stickerProps.cutBorder);
+  assertDeepEqual(after.layers[1].props.shadow, stickerProps.shadow);
+  assertDeepEqual(
+    (() => {
+      const c = createCompositor({ size, getTemplateImage: () => null });
+      assertEqual(c.render(createStore(after).getState(), 'paint').length, 0);
+      return c.canvas.getContext('2d').getImageData(0, 0, size, size).data;
+    })(),
+    (() => {
+      const c = createCompositor({ size, getTemplateImage: () => null });
+      assertEqual(c.render(createStore(before).getState(), 'paint').length, 0);
+      return c.canvas.getContext('2d').getImageData(0, 0, size, size).data;
+    })(),
+  );
 });
 
 test('proyecto: sameLayers distingue cambios y projectFileName no queda vacío', () => {

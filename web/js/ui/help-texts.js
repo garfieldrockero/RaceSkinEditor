@@ -101,6 +101,22 @@ export const TOOLTIPS = {
     title: 'Copia simétrica',
     text: 'Legible: la copia se lee bien (textos, dorsal, logos). Espejo: la copia es el reflejo exacto (dibujos simétricos)',
   },
+  stickerPlate: {
+    title: 'Placa de fondo',
+    text: 'Pone un rectángulo de color detrás del texto, como una pegatina.',
+  },
+  stickerOutline: {
+    title: 'Contorno',
+    text: 'Rodea las letras con un borde de otro color para que se lean mejor.',
+  },
+  stickerCutBorder: {
+    title: 'Borde recortado',
+    text: 'Añade una silueta gruesa alrededor del texto y de la placa, como un vinilo recortado.',
+  },
+  stickerShadow: {
+    title: 'Sombra',
+    text: 'Sombra del texto y de la placa, con desenfoque y desplazamiento.',
+  },
 };
 
 export const HINTS = {

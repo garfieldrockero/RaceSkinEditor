@@ -891,6 +891,63 @@ test('props: los botones de voltear marcan aria-pressed y parchean flipX y flipY
   body.remove();
 });
 
+test('props: la sección de estilo pegatina marca, despliega controles y parchea', () => {
+  const body = mount(document.createElement('div'));
+  let current = {
+    id: 'l1', type: 'text', name: 'Texto', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false,
+    props: { text: '87', font: 'Arial', size: 80, weight: 900, x: 100, y: 100, rotation: 0, color: '#ffffff', align: 'center' },
+  };
+  const patches = [];
+  let panel = null;
+  panel = createPropsPanel(body, {
+    getLayer: () => current,
+    getTarget: () => 'paint',
+    patch: (id, patch, gesture) => {
+      patches.push({ id, patch, gesture });
+      current = { ...current, props: { ...current.props, ...patch.props } };
+      panel.update(current);
+      return true;
+    },
+    fonts: ['Arial'],
+    getPatterns: () => [],
+    patternName: (l) => l.name,
+    position: { place() {}, center() {} },
+  });
+  panel.update(current);
+  const legend = [...body.querySelectorAll('legend')].find((el) => el.textContent === 'Estilo pegatina');
+  assert(legend);
+  const inputFor = (text) => {
+    const label = [...body.querySelectorAll('label')].find((el) => el.textContent === text);
+    return label ? document.getElementById(label.getAttribute('for')) : null;
+  };
+  const boxLabel = [...body.querySelectorAll('label')].find((el) => el.textContent === 'Placa de fondo');
+  const check = boxLabel?.querySelector('input');
+  assert(check && check.type === 'checkbox' && check.checked === false);
+  for (const text of ['Contorno', 'Borde recortado', 'Sombra']) {
+    assert([...body.querySelectorAll('label')].some((el) => el.textContent === text), `falta «${text}»`);
+  }
+
+  check.checked = true;
+  fire(check, 'change');
+  assertDeepEqual(patches.at(-1).patch, {
+    props: { plate: { color: '#ffffff', padding: 24, radius: 16 } },
+  });
+  const padding = inputFor('Relleno');
+  assert(padding);
+  assertEqual(padding.value, '24');
+  assertEqual(padding.closest('.prop-group').hidden, false);
+  padding.value = '40';
+  fire(padding, 'input');
+  assertDeepEqual(patches.at(-1).patch.props.plate, { color: '#ffffff', padding: 40, radius: 16 });
+
+  check.checked = false;
+  fire(check, 'change');
+  assertDeepEqual(patches.at(-1).patch, { props: { plate: null } });
+  assertEqual(padding.closest('.prop-group').hidden, true);
+  document.querySelectorAll('.tooltip').forEach((el) => el.remove());
+  body.remove();
+});
+
 test('props: cambiar color de una imagen con casilla, selector #ffffff y tint', () => {
   const body = mount(document.createElement('div'));
   let current = {
