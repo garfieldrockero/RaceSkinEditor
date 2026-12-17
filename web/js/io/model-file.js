@@ -10,6 +10,8 @@ const MAX_VERTICES = 2_000_000;
 const MAX_INDICES = 3_000_000;
 const MAX_NODES = 10_000;
 const MAX_ACCESSORS = 10_000;
+const MAX_BUFFER_VIEWS = 10_000;
+const MAX_ACCESSOR_BYTES = 256 << 20;
 const MAX_MESHES = 4_096;
 const MAX_PRIMITIVES = 16_384;
 const MAX_MATERIALS = 64;
@@ -387,6 +389,7 @@ function sanitizeGlbBytes(bytes) {
       if (!node || typeof node !== 'object' || Array.isArray(node)) continue;
       delete node.skin;
       delete node.camera;
+      delete node.weights;
       delete node.extensions;
     }
   }
@@ -417,6 +420,9 @@ function sanitizeGlbBytes(bytes) {
 
   const bufferViews = json.bufferViews === undefined ? [] : json.bufferViews;
   if (!Array.isArray(bufferViews)) throw damaged();
+  if (bufferViews.length > MAX_BUFFER_VIEWS) {
+    throw invalid('El modelo tiene demasiados bufferViews y no se puede abrir.');
+  }
   for (const bufferView of bufferViews) {
     if (!bufferView || typeof bufferView !== 'object' || Array.isArray(bufferView)) throw damaged();
     if (buffers.length !== 1 || bufferView.buffer !== 0) throw damaged();
@@ -435,6 +441,10 @@ function sanitizeGlbBytes(bytes) {
     throw invalid('El modelo tiene demasiados accessors y no se puede abrir.');
   }
   const accessorCounts = new Array(accessors.length);
+  const referencedViews = new Uint8Array(bufferViews.length);
+  const maxReferencedViewBytes = Math.min(bufferByteLength * 2, MAX_ACCESSOR_BYTES);
+  let referencedViewBytes = 0;
+  let accessorBytes = 0;
   for (let i = 0; i < accessors.length; i++) {
     const accessor = accessors[i];
     if (!accessor || typeof accessor !== 'object' || Array.isArray(accessor)) throw damaged();
@@ -468,7 +478,19 @@ function sanitizeGlbBytes(bytes) {
     if (!Number.isSafeInteger(stride) || stride <= 0) throw damaged();
     const needed = byteOffset + (count - 1) * stride + elementSize;
     if (!Number.isSafeInteger(needed) || needed > bufferView.byteLength) throw damaged();
-    if (count * elementSize > bufferByteLength) throw damaged();
+    const accessorSize = count * elementSize;
+    if (accessorSize > bufferByteLength) throw damaged();
+    accessorBytes += accessorSize;
+    if (accessorBytes > MAX_ACCESSOR_BYTES) {
+      throw invalid('El modelo declara demasiados datos en sus accessors y no se puede abrir.');
+    }
+    if (referencedViews[accessor.bufferView] === 0) {
+      referencedViews[accessor.bufferView] = 1;
+      referencedViewBytes += bufferView.byteLength;
+      if (referencedViewBytes > maxReferencedViewBytes) {
+        throw invalid('El modelo repite demasiados datos en sus bufferViews y no se puede abrir.');
+      }
+    }
     accessorCounts[i] = count;
     delete accessor.extensions;
   }
@@ -484,6 +506,7 @@ function sanitizeGlbBytes(bytes) {
   for (const mesh of meshes) {
     if (!mesh || typeof mesh !== 'object' || Array.isArray(mesh)) throw damaged();
     delete mesh.extensions;
+    delete mesh.weights;
     const primitives = mesh.primitives === undefined ? [] : mesh.primitives;
     if (!Array.isArray(primitives)) throw damaged();
     for (const primitive of primitives) {
@@ -493,6 +516,10 @@ function sanitizeGlbBytes(bytes) {
         throw invalid('El modelo tiene demasiadas primitivas y no se puede abrir.');
       }
       delete primitive.extensions;
+      delete primitive.targets;
+      if (primitive.mode !== undefined && primitive.mode !== 4) {
+        throw invalid('El modelo usa primitivas que no son triángulos y no se puede abrir.');
+      }
       const attributes = primitive.attributes;
       if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) throw damaged();
       if (attributes.POSITION === undefined) throw damaged();

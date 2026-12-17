@@ -474,6 +474,72 @@ test('model-file: sanitizeGlb acota nodos, accessors, mallas y primitivas', () =
   checkInvalid('más de 16 384 primitivas', () => sanitizeGlb(makeGlb(manyPrimitives, bin)));
 });
 
+test('model-file: sanitizeGlb rechaza miles de accessors sobre el mismo bufferView sin reservar memoria', () => {
+  const bin = new Uint8Array(60_000);
+  const json = baseJson();
+  json.buffers = [{ byteLength: bin.length }];
+  json.bufferViews = [{ buffer: 0, byteOffset: 0, byteLength: bin.length }];
+  const accessors = [
+    { bufferView: 0, componentType: 5126, count: 5_000, type: 'VEC3' },
+    { bufferView: 0, componentType: 5126, count: 5_000, type: 'VEC2' },
+    { bufferView: 0, componentType: 5123, count: 5_000, type: 'SCALAR' },
+  ];
+  for (let i = accessors.length; i < 5_000; i++) {
+    accessors.push({ bufferView: 0, componentType: 5126, count: 5_000, type: 'VEC3' });
+  }
+  json.accessors = accessors;
+  const glb = makeGlb(json, bin);
+  const start = performance.now();
+  const error = checkInvalid('5 000 accessors sobre el mismo bufferView', () => sanitizeGlb(glb));
+  const elapsed = performance.now() - start;
+  assert(elapsed < 500, `el rechazo tardó ${elapsed.toFixed(0)} ms`);
+  assert(error.message.includes('datos'), 'el error debe hablar de demasiados datos');
+});
+
+test('model-file: sanitizeGlb limita los bytes copiados de los bufferViews y su número', () => {
+  const bin = new Uint8Array(60_000);
+  const json = baseJson();
+  json.buffers = [{ byteLength: bin.length }];
+  json.bufferViews = Array.from({ length: 5 }, () => ({
+    buffer: 0, byteOffset: 0, byteLength: bin.length,
+  }));
+  json.accessors = [
+    { bufferView: 0, componentType: 5126, count: 5_000, type: 'VEC3' },
+    { bufferView: 1, componentType: 5126, count: 5_000, type: 'VEC2' },
+    { bufferView: 2, componentType: 5123, count: 5_000, type: 'SCALAR' },
+    { bufferView: 3, componentType: 5126, count: 5_000, type: 'VEC3' },
+    { bufferView: 4, componentType: 5126, count: 5_000, type: 'VEC3' },
+  ];
+  const error = checkInvalid('5 bufferViews solapados', () => sanitizeGlb(makeGlb(json, bin)));
+  assert(error.message.includes('bufferViews'), 'el error debe nombrar los bufferViews');
+
+  const manyViews = baseJson();
+  manyViews.bufferViews = Array.from({ length: 10_001 }, () => ({
+    buffer: 0, byteOffset: 0, byteLength: 0,
+  }));
+  const manyError = checkInvalid('más de 10 000 bufferViews', () => sanitizeGlb(makeGlb(manyViews, triangleBin())));
+  assert(manyError.message.includes('bufferViews'), 'el error de tope debe nombrar los bufferViews');
+});
+
+test('model-file: sanitizeGlb borra targets y weights y solo acepta mode 4', () => {
+  const json = baseJson();
+  json.nodes[0].weights = [0.5];
+  json.meshes[0].weights = [0.5];
+  json.meshes[0].primitives[0].targets = [{ POSITION: 0 }, { POSITION: 1 }];
+  json.meshes[0].primitives[0].mode = 4;
+  const out = glbParts(sanitizeGlb(makeGlb(json, triangleBin()))).json;
+  assert(!('weights' in out.meshes[0]), 'sin weights en la malla');
+  assert(!('weights' in out.nodes[0]), 'sin weights en el nodo');
+  assert(!('targets' in out.meshes[0].primitives[0]), 'sin targets en la primitiva');
+  assertEqual(out.meshes[0].primitives[0].mode, 4);
+
+  for (const mode of [0, 1, 2, 3, 5, 6]) {
+    const bad = baseJson();
+    bad.meshes[0].primitives[0].mode = mode;
+    checkInvalid(`mode ${mode}`, () => sanitizeGlb(makeGlb(bad, triangleBin())));
+  }
+});
+
 test('model-file: sanitizeGlb borra extensions de la raíz, escenas, nodos, mallas, primitivas, accessors, vistas y buffers', () => {
   const json = baseJson();
   json.extensions = { KHR_lights_punctual: { lights: [] } };
