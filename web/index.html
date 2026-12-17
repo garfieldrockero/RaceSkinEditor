@@ -211,7 +211,7 @@
       <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, el simulador pone el suyo. Si dudas, déjala sin marcar.</p>
     </div>
     <div class="field">
-      <label class="check"><input id="export-decal" type="checkbox"><span>Separar logos y textos en una capa decal (Trading Paints)</span></label>
+      <label class="check"><input id="export-decal" type="checkbox" aria-describedby="export-decal-hint"><span>Separar logos y textos en una capa decal (Trading Paints)</span></label>
       <p id="export-decal-hint" class="hint">Opcional: se descarga un tercer fichero con los logos, textos y el dorsal.</p>
     </div>
     <dl class="file-list">
@@ -221,7 +221,7 @@
     </dl>
     <p class="hint">El ZIP lleva los mismos ficheros, para subirlos a Trading Paints.</p>
     <ol class="hint steps">
-      <li>Descarga la pintura y el acabado.</li>
+      <li data-field="export-step-download">Descarga la pintura y el acabado.</li>
       <li data-field="export-step-copy">Cópialos a esta carpeta de tu PC:</li>
       <li>En el simulador, pulsa Ctrl+R para verlos.</li>
     </ol>

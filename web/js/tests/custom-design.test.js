@@ -66,6 +66,53 @@ test('custom-design: PNG con rojo, verde y azul puros se clasifica como recolor'
   bitmap.close();
 });
 
+test('custom-design: fondo y líneas grises de la plantilla no impiden recolor', async () => {
+  const side = 64;
+  const canvas = makeCanvas(side, side, (ctx) => {
+    ctx.fillStyle = '#d9d9d9';
+    ctx.fillRect(0, 0, side, side);
+    ctx.strokeStyle = '#555555';
+    ctx.lineWidth = 2;
+    for (const p of [0, 16, 32, 48]) {
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, side);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(side, p);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#ff0000';
+    ctx.fillRect(4, 4, 24, 24);
+    ctx.fillStyle = '#00ff00';
+    ctx.fillRect(36, 4, 24, 24);
+    ctx.fillStyle = '#0000ff';
+    ctx.fillRect(4, 36, 24, 24);
+    const rg = ctx.createLinearGradient(28, 0, 36, 0);
+    rg.addColorStop(0, '#ff0000');
+    rg.addColorStop(1, '#00ff00');
+    ctx.fillStyle = rg;
+    ctx.fillRect(28, 4, 8, 24);
+    const rb = ctx.createLinearGradient(0, 28, 0, 36);
+    rb.addColorStop(0, '#ff0000');
+    rb.addColorStop(1, '#0000ff');
+    ctx.fillStyle = rb;
+    ctx.fillRect(4, 28, 24, 8);
+    const gb = ctx.createLinearGradient(0, 28, 0, 36);
+    gb.addColorStop(0, '#00ff00');
+    gb.addColorStop(1, '#0000ff');
+    ctx.fillStyle = gb;
+    ctx.fillRect(36, 28, 24, 8);
+  });
+  const file = await makeFile(canvas, 'plantilla.png');
+  const result = await readCustomDesign(file, side);
+  assertEqual(result.name, 'plantilla.png');
+  assertEqual(result.kind, 'recolor');
+  assert(result.share > 0.1, 'debe contar con peso de color suficiente');
+  assertEqual(result.blob.type, 'image/png');
+});
+
 test('custom-design: un degradado de colores se clasifica como fixed', async () => {
   const side = 64;
   const canvas = makeCanvas(side, side, (ctx) => {

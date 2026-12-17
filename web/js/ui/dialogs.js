@@ -45,7 +45,9 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber, onDecal }
   const status = dialog.querySelector('[data-field="export-status"]');
   const pathBox = dialog.querySelector('[data-field="export-path-box"]');
   const pathOut = dialog.querySelector('[data-field="export-path"]');
+  const stepDownload = dialog.querySelector('[data-field="export-step-download"]');
   const stepCopy = dialog.querySelector('[data-field="export-step-copy"]');
+  const mainButton = dialog.querySelector('[data-export-action="tga"]');
   const copy = dialog.querySelector('[data-action="copy-path"]');
   const buttons = dialog.querySelectorAll('[data-export-action]');
   let busy = false;
@@ -77,6 +79,16 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber, onDecal }
       decalOut.hidden = !showDecal;
     }
     if (decalLabel) decalLabel.hidden = !showDecal;
+    if (mainButton) {
+      mainButton.textContent = withDecal
+        ? 'Descargar pintura, acabado y decal'
+        : 'Descargar pintura y acabado';
+    }
+    if (stepDownload) {
+      stepDownload.textContent = withDecal
+        ? 'Descarga la pintura, el acabado y el decal.'
+        : 'Descarga la pintura y el acabado.';
+    }
     for (const btn of buttons) btn.disabled = busy || !valid;
   };
 

@@ -57,9 +57,10 @@ function designName(file) {
 }
 
 // Clasifica los píxeles RGBA ya dibujados en el lienzo:
-// - 'recolor' si al menos el 97 % de los píxeles opacos (alfa >= 128) son mezclas de rojo, verde y
-//   azul puros con gris: tras restar grey = min(R,G,B), de los tres restos solo uno o dos son > 24;
-//   y al menos el 10 % de todos los píxeles tienen peso de color (restos con suma > 0).
+// - 'recolor' si al menos el 97 % de los píxeles opacos (alfa >= 128) son válidos: grises exactos
+//   (R=G=B, como el fondo y las líneas de la plantilla) o mezclas de rojo, verde y azul puros con
+//   gris, donde tras restar grey = min(R,G,B), uno o dos restos superan 24 (un borde entre dos
+//   colores puros también vale); y al menos el 10 % de todos los píxeles tienen peso de color.
 // - 'fixed' en cualquier otro caso.
 // Devuelve también `share`, la fracción de píxeles con peso de color.
 function classifyPixels(data) {
@@ -80,9 +81,10 @@ function classifyPixels(data) {
     if (rr > DESIGN_COLOR_STEP) active += 1;
     if (rg > DESIGN_COLOR_STEP) active += 1;
     if (rb > DESIGN_COLOR_STEP) active += 1;
+    const neutral = r === g && g === b;
     if (a >= 128) {
       opaque += 1;
-      if (active === 1 || active === 2) conforming += 1;
+      if (neutral || active === 1 || active === 2) conforming += 1;
     }
     if (rr + rg + rb > 0) colored += 1;
   }
