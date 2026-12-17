@@ -56,6 +56,7 @@ export const TOOLTIPS = {
   view3d: { title: 'Solo 3D', key: '1' },
   view2d: { title: 'Solo plantilla', key: '2' },
   viewSplit: { title: 'Vista dividida', key: '3' },
+  model: { title: 'Modelo 3D', text: 'Importa o cambia el modelo 3D de este coche.' },
   guides: { title: 'Guías', text: 'Dibujos de ayuda sobre la plantilla.' },
 
   add: { title: 'Añadir capa', text: 'Color, forma, degradado, franjas, texto o imagen.' },

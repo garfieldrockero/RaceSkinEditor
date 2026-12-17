@@ -55,6 +55,7 @@
       <button type="button" class="btn btn-ghost" data-preset="top" title="Vista superior">Arriba</button>
     </div>
     <span class="vp-spacer"></span>
+    <button type="button" class="btn btn-ghost" data-open-model title="Importar o cambiar el modelo 3D de este coche"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-cube"></use></svg><span>Modelo 3D</span></button>
     <button type="button" class="btn btn-ghost" data-action="guides" popovertarget="guides-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-wire"></use></svg><span>Guías</span><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-chevron-down"></use></svg></button>
   </div>
   <div class="stage-area">
@@ -64,6 +65,11 @@
       <canvas class="pane-canvas canvas-3d" tabindex="0" role="application" aria-label="Coche en 3D con la skin aplicada. Las flechas giran la vista 15 grados (5 con Mayús), más y menos acercan y alejan, cero vuelve a la vista de tres cuartos."></canvas>
       <p class="pane-note" data-field="coverage" hidden></p>
       <p class="pane-error" data-field="viewer-error" hidden></p>
+      <div class="pane-empty" data-field="model-empty" hidden>
+        <p class="pane-empty-title">Este coche aún no tiene modelo 3D</p>
+        <p class="hint">Importa el modelo del coche (.glb, .gltf u .obj) para ver tu skin en 3D. La plantilla 2D funciona igual.</p>
+        <button type="button" class="btn btn-primary" data-open-model>Importar modelo 3D…</button>
+      </div>
     </section>
     <section id="view-2d" class="pane" aria-label="Plantilla 2D">
       <span class="pane-tag">Plantilla 2D</span>
@@ -267,6 +273,31 @@
   <div class="dialog-foot">
     <button type="button" class="btn" data-close-dialog>Cancelar</button>
     <button type="button" class="btn btn-primary" data-car-action>Usar este coche</button>
+  </div>
+</dialog>
+
+<dialog id="dlg-model" class="dialog dialog-model" aria-labelledby="dlg-model-title">
+  <div class="dialog-head">
+    <h2 id="dlg-model-title">Modelo 3D de <span data-field="model-car"></span></h2>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+  </div>
+  <div class="dialog-body">
+    <div class="field">
+      <label class="field-label" for="model-file">Elige el modelo (.glb, o .gltf con su .bin, u .obj)</label>
+      <input id="model-file" class="input model-file" type="file" multiple accept=".glb,.gltf,.bin,.obj" data-field="model-file">
+      <p class="hint">Si tienes iRacing, puedes sacar el modelo con tools/datdec.py. La pintura solo encaja si el modelo usa las UV de la plantilla de iRacing.</p>
+    </div>
+    <p class="dialog-status" data-field="model-status" role="status"></p>
+    <fieldset class="field" data-field="model-parts" hidden>
+      <legend class="field-label">Qué parte se pinta</legend>
+      <p class="hint">Marca las piezas de la carrocería. Lo ves al momento en el 3D.</p>
+      <div class="option-list" data-field="model-part-list"></div>
+    </fieldset>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn model-remove" data-model-action="remove" hidden>Quitar modelo 3D</button>
+    <button type="button" class="btn" data-close-dialog>Cancelar</button>
+    <button type="button" class="btn btn-primary" data-model-action="save" disabled>Guardar</button>
   </div>
 </dialog>
 

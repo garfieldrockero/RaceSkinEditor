@@ -11,6 +11,9 @@ import { encodeZip } from './io/zip.js';
 import { exportNames, readFile, saveBytes, saveFiles } from './io/files.js';
 import { packProject, unpackProject } from './io/project.js';
 import { openAutosave } from './io/autosave.js';
+import { openModelStore } from './io/model-store.js';
+import { readModelFiles } from './io/model-file.js';
+import { buildParts } from './editor/parts-map.js';
 import { createDocCodec, recoverDocument, sameLayers, projectFileName } from './editor/document-io.js';
 import { createAutosaver } from './editor/autosaver.js';
 import { loadTemplate } from './ui/templates.js';
@@ -37,10 +40,11 @@ import { createFinishActions } from './ui/finish-actions.js';
 import { FINISHES, finishIdFor } from './editor/finishes.js';
 import { layerBox } from './editor/hittest.js';
 import { centerPatch } from './editor/align.js';
-import { pieceAt, pieceCenter } from './editor/parts.js';
+import { pieceAt, pieceCenter, parseParts } from './editor/parts.js';
 import { createPlacement } from './ui/placement.js';
 import { createInsert, isTyping, halfTurn, turnPatch } from './ui/insert.js';
 import { createNumberDialog } from './ui/number-dialog.js';
+import { bindModelDialog } from './ui/model-dialog.js';
 import { bindOrbitKeys } from './ui/viewport.js';
 import { attachTooltip, createHelpTip } from './ui/tooltips.js';
 import { createHintLine, hintFor } from './ui/hint-line.js';
@@ -49,6 +53,8 @@ import { createTour } from './ui/tour.js';
 import { tourSteps } from './ui/tour-steps.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
+const MODEL_PATH = /^[a-z0-9_-]+\/[a-z0-9_-]+\.glb$/;
+const MODEL_STORE_UNAVAILABLE = 'Este navegador no deja guardar el modelo 3D: tendrás que importarlo cada vez.';
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
 // Colores de las capas nuevas en el mapa de acabado (spec): mate, cromo y brillo.
 const SPEC_COLORS = ['matte', 'chrome', 'gloss'].map((id) => FINISHES.find((finish) => finish.id === id).color);
@@ -70,6 +76,7 @@ const canvas3d = document.querySelector('#view-3d canvas');
 const canvas2d = document.querySelector('#view-2d canvas');
 const pane3d = document.getElementById('view-3d');
 const pane2d = document.getElementById('view-2d');
+const modelEmpty = document.querySelector('[data-field="model-empty"]');
 const propsBody = document.querySelector('[data-field="props-body"]');
 const error3d = document.querySelector('[data-field="viewer-error"]');
 const imageInput = document.getElementById('image-file');
@@ -100,12 +107,19 @@ const layerButtons = new Map(
   [...document.querySelectorAll('[data-layer-action]')].map((btn) => [btn.dataset.layerAction, btn]));
 
 let cars = [];
-let car = null; // entrada de models/index.json abierta
+let car = null; // entrada de cars.json abierta
+let modelFiles = new Map(); // key -> { model, partial } de /models/index.json si hay instalación local
+let modelStore = null; // almacén IndexedDB de modelos importados, o null
+let modelStoreProblem = MODEL_STORE_UNAVAILABLE;
+let modelDialog = null;
+let pendingModel = null; // modelo elegido en el diálogo, aún sin guardar
+let modelDirty = false; // el visor se ha cambiado desde el diálogo y hay que volver al cancelar
 let template = null;
 let compositors = null; // { paint, spec }
 let store = null;
 let viewer = null;
 let loadToken = 0;
+let modelLoadToken = 0;
 let assetCount = 0;
 let composed = { paint: null, spec: null };
 let toolId = 'select';
@@ -124,7 +138,7 @@ let loadingDoc = false;
 const app = {
   ready: false, car: null, layers: 0, specLayers: 0, revision: 0, errors: [], warnings: [],
   verifyExport, specHasAlpha: false, autosaves: 0, coverage3d: null, coverageMs: null,
-  partsCount: 0,
+  partsCount: 0, modelSource: 'none',
   pieceCenterAt: (x, y) => {
     if (!template?.parts) return null;
     const piece = pieceAt(template.parts, x, y);
@@ -1026,21 +1040,77 @@ async function openCar(entry, incoming = null) {
     app.car = entry.key;
     app.specHasAlpha = Boolean(template.fileOf('specAlpha'));
 
+    app.modelSource = 'none';
     if (viewer) {
       viewer.setPaintSource(compositors.paint.canvas);
       viewer.setSpecSource(compositors.spec.canvas);
-      try {
-        await viewer.loadCar(entry);
+      let record = null;
+      if (modelStore) {
+        try {
+          record = await modelStore.get(entry.key);
+        } catch (e) {
+          fail(e.message);
+          record = null;
+        }
         if (token !== loadToken) return false;
-        error3d.hidden = true;
-        const seen = coverage.load(viewer, entry);
-        if (seen) {
-          app.coverage3d = seen.fraction;
-          app.coverageMs = seen.ms;
-          renderPanels(); // el aviso de la capa seleccionada ya puede calcularse
+      }
+      try {
+        let modelPartial = false;
+        if (record) {
+          const source = record.format === 'obj'
+            ? { kind: 'obj', text: new TextDecoder().decode(record.bytes) }
+            : { kind: 'glb', bytes: new Uint8Array(record.bytes) };
+          await viewer.loadCar(entry, source, { paint: record.paint });
+          if (token !== loadToken) return false;
+          error3d.hidden = true;
+          modelEmpty.hidden = true;
+          app.modelSource = 'imported';
+          let parts = parseParts(record.parts);
+          if (parts && parts.size !== entry.paintSize) parts = null;
+          if (!parts) {
+            parts = buildParts(viewer.getPaintPrimitives(), entry.paintSize);
+            try {
+              await modelStore.put({
+                key: record.key,
+                name: record.name,
+                format: record.format,
+                bytes: record.bytes,
+                paint: record.paint,
+                parts,
+                savedAt: record.savedAt,
+              });
+            } catch (e) {
+              fail(e.message);
+            }
+          }
+          template.parts = parts;
+          app.partsCount = parts.pieces.length;
+        } else if (modelFiles.has(entry.key)) {
+          const local = modelFiles.get(entry.key);
+          modelPartial = Boolean(local.partial);
+          await viewer.loadCar({ ...entry, model: local.model, partial: modelPartial }, null);
+          if (token !== loadToken) return false;
+          error3d.hidden = true;
+          modelEmpty.hidden = true;
+          app.modelSource = 'local';
+          app.partsCount = template.parts?.pieces.length ?? 0;
+        } else {
+          viewer.clearCar();
+          error3d.hidden = true;
+          modelEmpty.hidden = false;
+          app.partsCount = template.parts?.pieces.length ?? 0;
+        }
+        if (app.modelSource !== 'none') {
+          const seen = coverage.load(viewer, { partial: modelPartial });
+          if (seen) {
+            app.coverage3d = seen.fraction;
+            app.coverageMs = seen.ms;
+            renderPanels(); // el aviso de la capa seleccionada ya puede calcularse
+          }
         }
       } catch (e) {
         if (token !== loadToken) return false;
+        app.modelSource = 'none';
         showViewerError(e.message);
       }
     }
@@ -1062,6 +1132,102 @@ async function openCar(entry, incoming = null) {
 function validEntry(entry) {
   return KEY_RE.test(entry?.key) && KEY_RE.test(entry.template) && typeof entry.name === 'string' &&
     Number.isInteger(entry.paintSize) && entry.paintSize >= 512 && entry.paintSize <= 4096;
+}
+
+// ---------- Modelo 3D importado ----------
+
+function copyBuffer(bytes) {
+  if (bytes instanceof ArrayBuffer) return bytes.slice(0);
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+}
+
+async function onModelOpen() {
+  if (!car || !modelDialog) return;
+  const entry = car;
+  pendingModel = null;
+  modelDirty = false;
+  let hasSaved = false;
+  if (modelStore) {
+    try {
+      hasSaved = Boolean(await modelStore.get(entry.key));
+    } catch (e) {
+      fail(e.message);
+      hasSaved = false;
+    }
+  }
+  if (car !== entry) return;
+  modelDialog.open({ carName: entry.name, hasSaved });
+}
+
+async function onModelFiles(files) {
+  if (!car || !viewer) throw new Error('el coche todavía se está cargando.');
+  const entry = car;
+  const token = ++modelLoadToken;
+  pendingModel = null;
+  const pending = await readModelFiles(files);
+  if (token !== modelLoadToken || car !== entry) return;
+  const source = pending.format === 'obj'
+    ? { kind: 'obj', text: new TextDecoder().decode(pending.bytes) }
+    : { kind: 'glb', bytes: pending.bytes };
+  const info = await viewer.loadCar(entry, source, {});
+  if (token !== modelLoadToken || car !== entry) return;
+  pendingModel = pending;
+  modelDirty = true;
+  modelDialog.showParts(info.materials);
+}
+
+function onModelToggle(names) {
+  viewer?.setPaintMaterials(names);
+}
+
+async function onModelSave(names) {
+  if (!car || !viewer || !pendingModel) throw new Error('Elige primero un modelo 3D.');
+  const entry = car;
+  const parts = buildParts(viewer.getPaintPrimitives(), entry.paintSize);
+  if (!modelStore) {
+    template.parts = parts;
+    app.partsCount = parts.pieces.length;
+    app.modelSource = 'imported';
+    error3d.hidden = true;
+    modelEmpty.hidden = true;
+    const seen = coverage.load(viewer, { partial: false });
+    if (seen) {
+      app.coverage3d = seen.fraction;
+      app.coverageMs = seen.ms;
+      renderPanels();
+    }
+    modelDirty = false;
+    throw new Error(modelStoreProblem);
+  }
+  await modelStore.put({
+    key: entry.key,
+    name: pendingModel.name,
+    format: pendingModel.format,
+    bytes: copyBuffer(pendingModel.bytes),
+    paint: names.slice(),
+    parts,
+    savedAt: Date.now(),
+  });
+  pendingModel = null;
+  modelDirty = false;
+  await openCar(entry);
+}
+
+async function onModelRemove() {
+  if (!car) return;
+  if (!modelStore) throw new Error(modelStoreProblem);
+  const entry = car;
+  pendingModel = null;
+  modelDirty = false;
+  await modelStore.remove(entry.key);
+  await openCar(entry);
+}
+
+async function onModelCancel() {
+  pendingModel = null;
+  if (!modelDirty || !car) return;
+  modelDirty = false;
+  await openCar(car);
 }
 
 // ---------- Exportación ----------
@@ -1359,6 +1525,14 @@ function bindUi() {
   document.addEventListener('keydown', onKey);
 
   bindDialogs(document);
+  modelDialog = bindModelDialog(document, {
+    onOpen: onModelOpen,
+    onFiles: onModelFiles,
+    onToggle: onModelToggle,
+    onSave: onModelSave,
+    onRemove: onModelRemove,
+    onCancel: onModelCancel,
+  });
   exportForm = bindExport(exportDialog, {
     initialId: recall('customer'),
     onExport,
@@ -1418,20 +1592,42 @@ async function start() {
   setBusy(true);
   try {
     viewer = createViewer(canvas3d);
+    app.viewer = viewer;
   } catch (_e) {
     showViewerError('No se puede mostrar el 3D: este navegador no tiene WebGL activo. La plantilla 2D funciona.');
   }
   try {
-    const response = await fetch('/models/index.json');
+    const response = await fetch('/cars.json');
     if (!response.ok) throw new Error(`respuesta ${response.status}`);
     const index = await response.json();
     cars = (Array.isArray(index?.cars) ? index.cars : []).filter(validEntry);
     if (!cars.length) throw new Error('la lista está vacía');
   } catch (e) {
-    fail(`No se pudo leer la lista de coches (${e.message}). Genera los modelos con tools/datdec.py.`);
+    fail(`No se pudo leer la lista de coches (${e.message}).`);
     return;
   }
+  try {
+    const response = await fetch('/models/index.json');
+    if (response.ok) {
+      const index = await response.json();
+      for (const entry of Array.isArray(index?.cars) ? index.cars : []) {
+        if (typeof entry?.key === 'string' && KEY_RE.test(entry.key)
+          && typeof entry.model === 'string' && MODEL_PATH.test(entry.model)) {
+          modelFiles.set(entry.key, { model: entry.model, partial: Boolean(entry.partial) });
+        }
+      }
+    }
+  } catch (_e) {
+    // Sin instalación local de modelos: se importan desde el diálogo.
+  }
   await startAutosave();
+  try {
+    modelStore = await openModelStore();
+  } catch (e) {
+    modelStore = null;
+    modelStoreProblem = e?.message || MODEL_STORE_UNAVAILABLE;
+    if (e?.code !== 'model_store_unavailable') fail(modelStoreProblem);
+  }
   carButton.disabled = false;
   const last = recall('car');
   await openCar(cars.find((entry) => entry.key === last) ?? cars[0]);

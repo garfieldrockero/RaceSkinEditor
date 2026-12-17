@@ -105,15 +105,16 @@ export function createCoverageView({ note, toggle, warning, redraw }) {
     toggle.disabled = false;
     let covered = 0;
     for (const cell of mask.data) covered += cell;
+    const fraction = covered / mask.data.length;
     const parts = partNames(viewer.getPaintParts());
-    if (entry.partial && parts.length) {
+    if (entry?.partial && parts.length) {
       note.replaceChildren(
         h('span', { class: 'note-full', text: `Vista parcial: en 3D solo salen ${joined(parts)}. El resto se pinta en la plantilla.` }),
         h('span', { class: 'note-short', text: 'Vista parcial: el resto se pinta en la plantilla.' }));
       note.hidden = false;
     }
     redraw();
-    return { fraction: covered / mask.data.length, ms };
+    return { fraction, ms };
   }
 
   function warn(layer, options) {

@@ -23,6 +23,7 @@
 | examples/jsm/controls/OrbitControls.js | `e7fca2fe9e7670a828af9b28084669a5909445b7f36f1f26cee9bf8f2961c32c` |
 | examples/jsm/environments/RoomEnvironment.js | `55f466192cc84298755a424c5e040345006b2ee1455589b3b54126c2ea4123f4` |
 | examples/jsm/loaders/GLTFLoader.js | `532ac726e120039acbcd6cf54328c57acbf7b438176afaa6951257126d11bff1` |
+| examples/jsm/loaders/OBJLoader.js | `355484026ac163fdeceececaa943b0473a2e169444015cd2209cc7d27b5b894d` |
 | examples/jsm/utils/BufferGeometryUtils.js | `7bda2a8ba836b2bcf67cb938d4b9e1bb5d1b1bc616817103ed858c0b58296ce7` |
 | examples/jsm/utils/SkeletonUtils.js | `b1632a703206c3d830de9fcbe515696770d04b71a15ee6b50afa6d2c3298c86f` |
 | LICENSE | `8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc` |
@@ -39,7 +40,14 @@ Cómo se usa (requisitos que salen de la auditoría):
 - No se llama a `setDRACOLoader`, `setKTX2Loader`, `setMeshoptDecoder` ni `listenToKeyEvents`.
   - `listenToKeyEvents` captura las flechas con `preventDefault` y chocaría con los atajos.
   - El `keydown` por defecto de `OrbitControls` es pasivo y solo mira la tecla Control: no interfiere.
-- No se aceptan GLB del usuario: `GLTFLoader` reserva memoria según el `count` del JSON, sin tope.
+- Los modelos que importa el usuario (desde el 17-12-2026) pasan antes por `web/js/io/model-file.js`, porque
+  `GLTFLoader` reserva memoria según el `count` del JSON, sin tope, y `OBJLoader` amplía las caras en abanico:
+  - GLB y glTF: `sanitizeGlb` acota accessors, nodos y materiales, y quita imágenes, texturas y extensiones;
+  - OBJ: se pre-escanea en bytes (líneas, vértices, triángulos, `usemtl`) antes de `OBJLoader.parse`;
+  - solo se llama a `parse`, nunca a `load`, con datos del usuario.
+- `OBJLoader.js` se añadió el 17-12-2026 desde el mismo ZIP, idéntico byte a byte. Lo auditó `revisor-seguridad`
+  (Sonnet) ese día, en `revisiones/r-modelo-seg.md`: **APTO**, siempre que solo se use `parse` y con el
+  pre-escaneo previo.
 - Los nombres de nodo y material solo llegan a la interfaz con `textContent`, y se guardan en `Map`, no como claves
   de un `{}`.
 - Al pintar sobre el 3D, `controls.enabled = false`, porque los dos usan `pointerdown` en el mismo canvas.

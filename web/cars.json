@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "cars": [
+    {
+      "key": "formulavee",
+      "carId": "formulavee",
+      "name": "Formula Vee",
+      "paintFolder": "formulavee",
+      "template": "formulavee",
+      "paintSize": 2048
+    },
+    {
+      "key": "toyotagr86",
+      "carId": "toyotagr86",
+      "name": "Toyota GR86",
+      "paintFolder": "toyotagr86",
+      "template": "toyotagr86",
+      "paintSize": 2048
+    },
+    {
+      "key": "mx52016",
+      "carId": "mx5/mx52016",
+      "name": "Mazda MX-5 2016",
+      "paintFolder": "mx5 mx52016",
+      "template": "mx52016",
+      "paintSize": 2048
+    },
+    {
+      "key": "bmwm2g87",
+      "carId": "bmwm2g87",
+      "name": "BMW M2 G87",
+      "paintFolder": "bmwm2g87",
+      "template": "bmwm2g87",
+      "paintSize": 2048
+    },
+    {
+      "key": "porsche9922cup",
+      "carId": "porsche9922cup",
+      "name": "Porsche 992.2 Cup",
+      "paintFolder": "porsche9922cup",
+      "template": "porsche9922cup",
+      "paintSize": 2048
+    }
+  ]
+}

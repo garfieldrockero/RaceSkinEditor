@@ -250,6 +250,7 @@ input[type="checkbox"], input[type="radio"] { inline-size: 16px; block-size: 16p
 }
 .menu-item:hover, .menu-item:focus-visible { background: var(--surface-hover); }
 .dialog-status { min-block-size: 1.4em; font-size: var(--fs-xs); }
+.dialog-status.is-error { color: var(--danger); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
