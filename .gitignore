@@ -34,3 +34,7 @@ conventionalCommits.md
 __pycache__/
 *.pyc
 tools/explore/
+
+# Herramientas locales (no hacen falta para la web)
+tools/
+tests/
