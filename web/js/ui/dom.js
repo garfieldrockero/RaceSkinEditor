@@ -1,6 +1,6 @@
 // Ayudantes de DOM. Todo se construye con createElement y textContent.
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const SPRITE = '/assets/icons.svg';
+const SPRITE = 'assets/icons.svg';
 
 // h('button', { class: 'btn', type: 'button', on: { click: fn } }, 'texto', otroNodo)
 // Las claves especiales: class, text, on, data. El resto va con setAttribute.
@@ -32,7 +32,7 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
-// Icono del sprite: <svg class="icon"><use href="/assets/icons.svg#i-nombre"></use></svg>
+// Icono del sprite: <svg class="icon"><use href="assets/icons.svg#i-nombre"></use></svg>
 export function icon(name, extraClass = '') {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', extraClass ? `icon ${extraClass}` : 'icon');

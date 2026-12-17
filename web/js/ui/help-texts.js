@@ -6,14 +6,14 @@ export const TOUR = [
   { id: 'design', title: 'Elige un diseño y sus colores', signal: 'design',
     text: 'Pulsa un diseño para ponerlo en el coche. Abajo cambias sus colores. Cada cosa que añadas es una capa: las ves en la pestaña «Capas».' },
   { id: 'view', title: 'Míralo en 3D', signal: null,
-    text: 'Arrastra para girar el coche y usa la rueda para acercarte. En 3D solo salen algunas piezas. Las zonas rayadas de la plantilla no se ven en 3D, pero lo que caiga en una pieza del coche sí sale en iRacing.' },
+    text: 'Arrastra para girar el coche y usa la rueda para acercarte. En 3D solo salen algunas piezas. Las zonas rayadas de la plantilla no se ven en 3D, pero lo que caiga en una pieza del coche sí sale en el simulador.' },
   { id: 'logo', title: 'Pon tu logo', signal: 'logo',
     text: 'Pulsa «Logo» y elige una imagen PNG o JPG. Después haz clic donde la quieras, en la plantilla o en el coche. Para moverla o cambiar su tamaño, arrástrala. Si te equivocas, Ctrl+Z.' },
   { id: 'number', title: 'Pon tu dorsal', signal: 'number',
     text: 'Pulsa «Número» y escribe de una a tres cifras. Luego eliges en qué huecos del coche va.' },
   { id: 'finish', title: 'Elige cómo brilla', signal: 'finish',
     text: 'Pulsa el botón «Acabado» de arriba, junto a «Pintura», y luego uno de los acabados: brillo, mate, metalizado o cromo. Cambia los reflejos, no los colores.' },
-  { id: 'export', title: 'Llévalo a iRacing', signal: 'export',
+  { id: 'export', title: 'Llévalo al simulador', signal: 'export',
     text: 'Pulsa «Exportar», escribe tu ID de cliente y descarga los dos ficheros. La ventana te dice en qué carpeta copiarlos. Guarda también el proyecto para seguir otro día. Para repetir este tutorial, usa el botón «?» de arriba.' },
 ];
 
@@ -51,7 +51,7 @@ export const TOOLTIPS = {
   open: { title: 'Abrir proyecto', text: 'Sigue un diseño que guardaste en un fichero.' },
   save: { title: 'Guardar proyecto', key: 'Ctrl+S', text: 'Guarda el diseño en un fichero para seguir otro día.' },
   help: { title: 'Ayuda', text: 'Tutorial y atajos de teclado.' },
-  export: { title: 'Exportar', text: 'Crea los ficheros para iRacing o Trading Paints.' },
+  export: { title: 'Exportar', text: 'Crea los ficheros para el simulador o Trading Paints.' },
 
   view3d: { title: 'Solo 3D', key: '1' },
   view2d: { title: 'Solo plantilla', key: '2' },

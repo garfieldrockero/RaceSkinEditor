@@ -613,7 +613,7 @@ function loadImage(src) {
 test('compositor: 20 capas a 2048x2048 (tiempos en window.__perf)', async () => {
   const size = 2048;
   // Las plantillas no van al repositorio: si no están, se usa una máscara sintética.
-  const real = await loadImage('/templates/mx52016/patterns/005.png');
+  const real = await loadImage('templates/mx52016/patterns/005.png');
   const mask = real ?? maskCanvas(size);
   const assets = new Map([
     ['a1', asset(solid(512, 512, '#ff8800'))], ['a2', asset(solid(size, size, '#00000010'))],

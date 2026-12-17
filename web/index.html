@@ -3,40 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-jepHHh0nXQlAYMGQzdXDMmfsd/JB9I4Gq5PxC97tTW8='; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-<title>Skins iRacing</title>
-<link rel="stylesheet" href="/css/tokens.css">
-<link rel="stylesheet" href="/css/base.css">
-<link rel="stylesheet" href="/css/app.css">
-<link rel="stylesheet" href="/css/panels.css">
-<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-<script type="importmap">{"imports":{"three":"/js/vendor/three/build/three.module.js"}}</script>
-<script type="module" src="/js/main.js"></script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-mJgUwsmxKh+xpb9nLDAzmEmMO3X5XC+uHy5nfboiaGg='; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Race Skin Editor</title>
+<link rel="stylesheet" href="./css/tokens.css">
+<link rel="stylesheet" href="./css/base.css">
+<link rel="stylesheet" href="./css/app.css">
+<link rel="stylesheet" href="./css/panels.css">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<script type="importmap">{"imports":{"three":"./js/vendor/three/build/three.module.js"}}</script>
+<script type="module" src="./js/main.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#viewport">Saltar al lienzo</a>
 <div class="app">
 
 <header id="app-header" class="app-header">
-  <div class="brand"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-logo"></use></svg><span class="header-label">Skins iRacing</span></div>
+  <div class="brand"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-logo"></use></svg><span class="header-label">Race Skin Editor</span></div>
   <button type="button" class="btn btn-car" data-open-dialog="dlg-car" aria-haspopup="dialog" disabled>
-    <svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-car"></use></svg><span class="btn-car-name" data-field="car-name">Sin coche</span><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-chevron-down"></use></svg>
+    <svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-car"></use></svg><span class="btn-car-name" data-field="car-name">Sin coche</span><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-chevron-down"></use></svg>
   </button>
   <div class="project-name">
     <label for="project-name" class="visually-hidden">Nombre del proyecto</label>
     <input id="project-name" class="input" type="text" value="Diseño sin título" maxlength="60" autocomplete="off" spellcheck="false">
-    <svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-pencil"></use></svg>
+    <svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-pencil"></use></svg>
   </div>
   <span class="header-spacer"></span>
   <div class="btn-group" role="group" aria-label="Historial">
-    <button type="button" class="btn btn-icon" data-action="undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-undo"></use></svg></button>
-    <button type="button" class="btn btn-icon" data-action="redo" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-redo"></use></svg></button>
+    <button type="button" class="btn btn-icon" data-action="undo" aria-label="Deshacer" title="Deshacer (Ctrl+Z)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-undo"></use></svg></button>
+    <button type="button" class="btn btn-icon" data-action="redo" aria-label="Rehacer" title="Rehacer (Ctrl+Mayús+Z)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-redo"></use></svg></button>
   </div>
-  <button type="button" class="btn" data-open-dialog="dlg-import" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-import"></use></svg><span class="header-label">Importar</span></button>
-  <button type="button" class="btn" data-action="open" title="Abrir un proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-folder"></use></svg><span>Abrir</span></button>
-  <button type="button" class="btn" data-action="save" title="Guardar el proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-save"></use></svg><span>Guardar<span class="header-label"> proyecto</span></span></button>
-  <button type="button" class="btn" data-action="help" popovertarget="help-menu" aria-label="Ayuda"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-help"></use></svg><span class="header-label">Ayuda</span></button>
-  <button type="button" class="btn btn-primary" data-open-dialog="dlg-export" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-export"></use></svg><span>Exportar</span></button>
+  <button type="button" class="btn" data-open-dialog="dlg-import" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-import"></use></svg><span class="header-label">Importar</span></button>
+  <button type="button" class="btn" data-action="open" title="Abrir un proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-folder"></use></svg><span>Abrir</span></button>
+  <button type="button" class="btn" data-action="save" title="Guardar el proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-save"></use></svg><span>Guardar<span class="header-label"> proyecto</span></span></button>
+  <button type="button" class="btn" data-action="help" popovertarget="help-menu" aria-label="Ayuda"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-help"></use></svg><span class="header-label">Ayuda</span></button>
+  <button type="button" class="btn btn-primary" data-open-dialog="dlg-export" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-export"></use></svg><span>Exportar</span></button>
 </header>
 
 <div id="toolbar" class="toolbar" role="toolbar" aria-label="Herramientas" aria-orientation="vertical"></div>
@@ -44,9 +44,9 @@
 <main id="viewport" class="viewport" data-view="split" aria-label="Vista del coche y de la plantilla">
   <div class="vp-bar">
     <div class="seg" role="group" aria-label="Modo de vista">
-      <button type="button" class="seg-btn" data-view-mode="3d" aria-pressed="false" title="Solo 3D (1)"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-cube"></use></svg><span>3D</span></button>
-      <button type="button" class="seg-btn" data-view-mode="2d" aria-pressed="false" title="Solo plantilla (2)"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-grid"></use></svg><span>Plantilla</span></button>
-      <button type="button" class="seg-btn" data-view-mode="split" aria-pressed="true" title="Dividida (3)"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-split"></use></svg><span>Dividida</span></button>
+      <button type="button" class="seg-btn" data-view-mode="3d" aria-pressed="false" title="Solo 3D (1)"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-cube"></use></svg><span>3D</span></button>
+      <button type="button" class="seg-btn" data-view-mode="2d" aria-pressed="false" title="Solo plantilla (2)"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-grid"></use></svg><span>Plantilla</span></button>
+      <button type="button" class="seg-btn" data-view-mode="split" aria-pressed="true" title="Dividida (3)"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-split"></use></svg><span>Dividida</span></button>
     </div>
     <div class="btn-group vp-presets" role="group" aria-label="Vistas rápidas del coche">
       <button type="button" class="btn btn-ghost" data-preset="front" title="Vista frontal">Frente</button>
@@ -55,8 +55,8 @@
       <button type="button" class="btn btn-ghost" data-preset="top" title="Vista superior">Arriba</button>
     </div>
     <span class="vp-spacer"></span>
-    <button type="button" class="btn btn-ghost" data-open-model title="Importar o cambiar el modelo 3D de este coche"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-cube"></use></svg><span>Modelo 3D</span></button>
-    <button type="button" class="btn btn-ghost" data-action="guides" popovertarget="guides-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-wire"></use></svg><span>Guías</span><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-chevron-down"></use></svg></button>
+    <button type="button" class="btn btn-ghost" data-open-model title="Importar o cambiar el modelo 3D de este coche"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-cube"></use></svg><span>Modelo 3D</span></button>
+    <button type="button" class="btn btn-ghost" data-action="guides" popovertarget="guides-menu"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-wire"></use></svg><span>Guías</span><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-chevron-down"></use></svg></button>
   </div>
   <div class="stage-area">
     <div class="stage">
@@ -77,8 +77,8 @@
       <div class="pane-empty" data-field="empty-paint" hidden>
         <p>El coche está sin pintar. Empieza por un diseño o un color.</p>
         <div class="pane-empty-actions">
-          <button type="button" class="btn btn-primary" data-empty="design"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-grid"></use></svg><span>Elegir un diseño</span></button>
-          <button type="button" class="btn" data-empty="background"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-fill"></use></svg><span>Color de fondo</span></button>
+          <button type="button" class="btn btn-primary" data-empty="design"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-grid"></use></svg><span>Elegir un diseño</span></button>
+          <button type="button" class="btn" data-empty="background"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-fill"></use></svg><span>Color de fondo</span></button>
         </div>
       </div>
     </section>
@@ -103,17 +103,17 @@
         <button type="button" class="seg-btn" data-map="paint" aria-pressed="true">Pintura</button>
         <button type="button" class="seg-btn" data-map="spec" aria-pressed="false">Acabado</button>
       </div>
-      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="add" popovertarget="add-menu" aria-label="Añadir capa" title="Añadir capa"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-plus"></use></svg></button>
+      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="add" popovertarget="add-menu" aria-label="Añadir capa" title="Añadir capa"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-plus"></use></svg></button>
     </div>
     <div class="panel-hint panel-hint-row" data-field="spec-hint" hidden>
       <span>Aquí cambias los reflejos, no los colores. Elige un acabado y míralo en el coche.</span>
     </div>
     <ol id="layer-list" class="layer-list" aria-label="Lista de capas, de arriba abajo"></ol>
     <div class="panel-foot btn-group" role="group" aria-label="Acciones de la capa seleccionada">
-      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="duplicate" aria-label="Duplicar capa" title="Duplicar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-copy"></use></svg></button>
-      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="up" aria-label="Subir capa" title="Subir"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-arrow-up"></use></svg></button>
-      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="down" aria-label="Bajar capa" title="Bajar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-arrow-down"></use></svg></button>
-      <button type="button" class="btn btn-icon btn-ghost btn-danger" data-layer-action="delete" aria-label="Eliminar capa" title="Eliminar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-trash"></use></svg></button>
+      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="duplicate" aria-label="Duplicar capa" title="Duplicar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-copy"></use></svg></button>
+      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="up" aria-label="Subir capa" title="Subir"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-arrow-up"></use></svg></button>
+      <button type="button" class="btn btn-icon btn-ghost" data-layer-action="down" aria-label="Bajar capa" title="Bajar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-arrow-down"></use></svg></button>
+      <button type="button" class="btn btn-icon btn-ghost btn-danger" data-layer-action="delete" aria-label="Eliminar capa" title="Eliminar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-trash"></use></svg></button>
     </div>
   </section>
   <section id="props-panel" class="panel" aria-labelledby="props-title">
@@ -135,10 +135,10 @@
   <span data-field="size"></span>
   <span class="status-warn" data-field="autosave" role="status" hidden>Sin autoguardado</span>
   <div class="zoom" role="group" aria-label="Zoom de la plantilla">
-    <button type="button" class="btn btn-icon btn-ghost" data-action="zoom-out" aria-label="Alejar" title="Alejar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-minus"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-action="zoom-out" aria-label="Alejar" title="Alejar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-minus"></use></svg></button>
     <output data-field="zoom" aria-label="Nivel de zoom">100 %</output>
-    <button type="button" class="btn btn-icon btn-ghost" data-action="zoom-in" aria-label="Acercar" title="Acercar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-plus"></use></svg></button>
-    <button type="button" class="btn btn-ghost" data-action="zoom-fit" title="Ajustar a la ventana"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-fit"></use></svg><span>Ajustar</span></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-action="zoom-in" aria-label="Acercar" title="Acercar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-plus"></use></svg></button>
+    <button type="button" class="btn btn-ghost" data-action="zoom-fit" title="Ajustar a la ventana"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-fit"></use></svg><span>Ajustar</span></button>
   </div>
 </footer>
 
@@ -155,7 +155,7 @@
   <div class="guide-list" data-field="guide-list"></div>
   <div data-field="guide-opacity"></div>
   <button type="button" class="btn" data-action="uncovered" aria-pressed="true" title="Rayar en la plantilla lo que no sale en 3D" disabled>Zonas sin 3D</button>
-  <p class="hint">Las rayas marcan lo que no sale en esta vista 3D. Lo que caiga en una pieza del coche saldrá en iRacing.</p>
+  <p class="hint">Las rayas marcan lo que no sale en esta vista 3D. Lo que caiga en una pieza del coche saldrá en el simulador.</p>
 </div>
 <input id="image-file" type="file" accept="image/png,image/jpeg" hidden>
 <input id="project-file" type="file" accept=".skinproj" hidden>
@@ -164,7 +164,7 @@
 <dialog id="dlg-number" class="dialog dialog-number" aria-labelledby="dlg-number-title">
   <div class="dialog-head">
     <h2 id="dlg-number-title">Poner número</h2>
-    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
   </div>
   <div class="dialog-body">
     <div class="field">
@@ -190,18 +190,18 @@
 <dialog id="dlg-export" class="dialog" aria-labelledby="dlg-export-title">
   <div class="dialog-head">
     <h2 id="dlg-export-title">Exportar skin</h2>
-    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
   </div>
   <div class="dialog-body">
     <div class="field">
-      <label for="export-customer">ID de cliente de iRacing</label>
+      <label for="export-customer">ID de cliente del simulador</label>
       <input id="export-customer" class="input" type="text" inputmode="numeric" maxlength="9" autocomplete="off" autofocus aria-describedby="export-customer-hint export-customer-error">
-      <p id="export-customer-hint" class="hint">Solo cifras. Lo encuentras en tu perfil de iRacing.</p>
+      <p id="export-customer-hint" class="hint">Solo cifras. Lo encuentras en tu perfil del simulador.</p>
       <p id="export-customer-error" class="error" hidden>Escribe solo cifras, de 1 a 9.</p>
     </div>
     <div class="field">
       <label class="check"><input id="export-own-number" type="checkbox" aria-describedby="export-own-number-hint"><span>Mi skin ya lleva número</span></label>
-      <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, iRacing pone el suyo. Si dudas, déjala sin marcar.</p>
+      <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, el simulador pone el suyo. Si dudas, déjala sin marcar.</p>
     </div>
     <dl class="file-list">
       <dt>Pintura</dt><dd data-field="export-paint">car_123456.tga</dd>
@@ -215,7 +215,7 @@
     </ol>
     <div class="export-path" data-field="export-path-box" hidden>
       <code data-field="export-path"></code>
-      <button type="button" class="btn" data-action="copy-path"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-copy"></use></svg><span>Copiar ruta</span></button>
+      <button type="button" class="btn" data-action="copy-path"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-copy"></use></svg><span>Copiar ruta</span></button>
     </div>
     <p class="dialog-status" data-field="export-status" role="status"></p>
   </div>
@@ -230,14 +230,14 @@
 <dialog id="dlg-import" class="dialog" aria-labelledby="dlg-import-title">
   <div class="dialog-head">
     <h2 id="dlg-import-title">Importar</h2>
-    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
   </div>
   <div class="dialog-body">
     <div class="field">
       <span class="field-label">Archivo</span>
       <div class="file-pick">
         <input id="import-file" class="visually-hidden" type="file" accept=".tga,.png,.jpg,.jpeg,.skinproj">
-        <label for="import-file" class="btn"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-folder"></use></svg><span>Elegir archivo</span></label>
+        <label for="import-file" class="btn"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-folder"></use></svg><span>Elegir archivo</span></label>
         <span class="hint" data-field="import-file-name">Ningún archivo elegido</span>
       </div>
       <p class="hint">Se admiten TGA, PNG y JPG de hasta 4096 px por lado, y proyectos .skinproj.</p>
@@ -261,14 +261,14 @@
 <dialog id="dlg-car" class="dialog" aria-labelledby="dlg-car-title">
   <div class="dialog-head">
     <h2 id="dlg-car-title">Elegir coche</h2>
-    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
   </div>
   <div class="dialog-body">
     <fieldset class="field">
       <legend class="visually-hidden">Coche</legend>
       <div class="option-list" data-field="car-list"></div>
     </fieldset>
-    <p class="note"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-warning"></use></svg><span data-field="car-note">Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.</span></p>
+    <p class="note"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-warning"></use></svg><span data-field="car-note">Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.</span></p>
   </div>
   <div class="dialog-foot">
     <button type="button" class="btn" data-close-dialog>Cancelar</button>
@@ -279,13 +279,13 @@
 <dialog id="dlg-model" class="dialog dialog-model" aria-labelledby="dlg-model-title">
   <div class="dialog-head">
     <h2 id="dlg-model-title">Modelo 3D de <span data-field="model-car"></span></h2>
-    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
   </div>
   <div class="dialog-body">
     <div class="field">
       <label class="field-label" for="model-file">Elige el modelo (.glb, o .gltf con su .bin, u .obj)</label>
       <input id="model-file" class="input model-file" type="file" multiple accept=".glb,.gltf,.bin,.obj" data-field="model-file">
-      <p class="hint">Si tienes iRacing, puedes sacar el modelo con tools/datdec.py. La pintura solo encaja si el modelo usa las UV de la plantilla de iRacing.</p>
+      <p class="hint">Si tienes el simulador, puedes sacar el modelo con tools/datdec.py. La pintura solo encaja si el modelo usa las UV de la plantilla del simulador.</p>
     </div>
     <p class="dialog-status" data-field="model-status" role="status"></p>
     <fieldset class="field" data-field="model-parts" hidden>
@@ -304,7 +304,7 @@
 <dialog id="dlg-shortcuts" class="dialog" aria-labelledby="dlg-shortcuts-title">
   <div class="dialog-head">
     <h2 id="dlg-shortcuts-title">Atajos de teclado</h2>
-    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-close"></use></svg></button>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
   </div>
   <div class="dialog-body" tabindex="0">
     <section class="shortcut-group">

@@ -164,7 +164,7 @@ function validateLayer(layer, where, ctx, seenIds) {
  */
 export function validateProject(obj) {
   if (!isPlainObject(obj)) fail('la raíz debe ser un objeto.');
-  if (obj.format !== 'skinsiracing-project') fail('no es un proyecto de SkinsIracing (campo format).');
+  if (obj.format !== 'skinsiracing-project') fail('no es un proyecto de Race Skin Editor (campo format).');
   if (obj.version !== 1) fail('versión de proyecto no soportada (se esperaba la 1).');
   const car = cleanId(obj.car, 'car');
   if (!Number.isInteger(obj.size) || obj.size < 512 || obj.size > 4096) {

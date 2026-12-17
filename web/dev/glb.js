@@ -1,11 +1,11 @@
 // Development check page: loads a GLB with the vendored GLTFLoader and optionally maps a template PNG on the
 // paintable materials. Used by tools/ffcheck.py for phase 1 checks (wire fit). Not part of the editor.
 import * as THREE from 'three';
-import { GLTFLoader } from '/js/vendor/three/examples/jsm/loaders/GLTFLoader.js';
+import { GLTFLoader } from '../js/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 
-const SAFE = /^\/(models|templates)\/[a-z0-9_\-\/]+\.(glb|png)$/;
+const SAFE = /^\.\.\/(models|templates)\/[a-z0-9_\-\/]+\.(glb|png)$/;
 const params = new URLSearchParams(location.search);
-const model = params.get('m') || '/models/test/model.glb';
+const model = params.get('m') || '../models/test/model.glb';
 const tex = params.get('tex');
 const view = params.get('view') || '3q';
 const info = document.getElementById('info');

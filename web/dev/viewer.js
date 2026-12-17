@@ -52,7 +52,7 @@ async function loadImage(src) {
 
 async function run() {
   if (!/^[a-z0-9_]+$/.test(carKey)) throw new Error('coche no válido');
-  const response = await fetch('/models/index.json');
+  const response = await fetch('../models/index.json');
   const index = await response.json();
   const entry = index.cars.find((c) => c.key === carKey);
   if (!entry) throw new Error('coche desconocido');
@@ -65,7 +65,7 @@ async function run() {
   if (params.get('spec') === '1') {
     const spec = newCanvas();
     const g = spec.getContext('2d');
-    const image = await loadImage(`/templates/${carKey}/spec_base.png`);
+    const image = await loadImage(`../templates/${carKey}/spec_base.png`);
     g.drawImage(image, 0, 0);
     report.specSample = Array.from(g.getImageData(SIZE / 2, SIZE / 2, 1, 1).data);
     viewer.setSpecSource(spec);

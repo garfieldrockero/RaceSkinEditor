@@ -12,7 +12,7 @@ const PATTERN_RE = /^patterns\/([0-9]{3})\.png$/;
 // get() es síncrono (lo que pide el compositor): devuelve la imagen o null y, si falta, la carga.
 export async function loadTemplate(key, { onImage, onError }) {
   if (!KEY_RE.test(key)) throw new Error('Nombre de plantilla no válido.');
-  const base = `/templates/${key}/`;
+  const base = `templates/${key}/`;
   const response = await fetch(`${base}manifest.json`);
   if (!response.ok) throw new Error(`No se pudo leer la plantilla de «${key}».`);
   const manifest = await response.json();

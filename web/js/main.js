@@ -1563,7 +1563,7 @@ function bindUi() {
     // bindDialogs ya ha abierto el diálogo: el foco, después de rellenar la lista.
     carList.querySelector('input:checked')?.focus();
     const safe = Boolean(autosaver && !autosaveProblem);
-    carDialog.querySelector('.note use').setAttribute('href', `/assets/icons.svg#i-${safe ? 'info' : 'warning'}`);
+    carDialog.querySelector('.note use').setAttribute('href', `assets/icons.svg#i-${safe ? 'info' : 'warning'}`);
     carDialog.querySelector('.note').classList.toggle('is-warning', !safe);
     carDialog.querySelector('[data-field="car-note"]').textContent = safe
       ? 'Cada coche conserva su diseño en este navegador. Guarda el proyecto si quieres tenerlo en un fichero.'
@@ -1597,7 +1597,7 @@ async function start() {
     showViewerError('No se puede mostrar el 3D: este navegador no tiene WebGL activo. La plantilla 2D funciona.');
   }
   try {
-    const response = await fetch('/cars.json');
+    const response = await fetch(new URL('cars.json', document.baseURI));
     if (!response.ok) throw new Error(`respuesta ${response.status}`);
     const index = await response.json();
     cars = (Array.isArray(index?.cars) ? index.cars : []).filter(validEntry);
@@ -1607,7 +1607,7 @@ async function start() {
     return;
   }
   try {
-    const response = await fetch('/models/index.json');
+    const response = await fetch(new URL('models/index.json', document.baseURI));
     if (response.ok) {
       const index = await response.json();
       for (const entry of Array.isArray(index?.cars) ? index.cars : []) {

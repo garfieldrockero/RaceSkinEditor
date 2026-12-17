@@ -585,14 +585,14 @@ export function createViewer(container) {
     let imported = false;
     if (kind === 'url') {
       if (!MODEL_PATH.test(entry?.model)) throw new Error('Ruta de modelo no válida.');
+      const modelUrl = new URL(`models/${entry.model}`, document.baseURI);
       let gltf;
       try {
-        gltf = await loader.loadAsync(`/models/${entry.model}`);
+        gltf = await loader.loadAsync(modelUrl.href);
       } catch (cause) {
         throw new Error('No se pudo cargar el modelo 3D del coche.', { cause });
       }
       root = gltf.scene;
-      const modelUrl = new URL(`/models/${entry.model}`, location.href);
       baseUrl = new URL('./', modelUrl);
     } else if (kind === 'glb') {
       let gltf;

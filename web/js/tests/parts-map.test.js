@@ -149,7 +149,7 @@ test('parts-map: presupuesto de celdas corta 200 000 triángulos a hoja completa
 test('parts-map: buildParts coincide con tools/parts_map.py (Mazda)', async () => {
   let uvResponse;
   try {
-    uvResponse = await fetch('/models/mx52016/uv.json');
+    uvResponse = await fetch('models/mx52016/uv.json');
   } catch (_error) {
     return;
   }
@@ -164,7 +164,7 @@ test('parts-map: buildParts coincide con tools/parts_map.py (Mazda)', async () =
 
   let refResponse;
   try {
-    refResponse = await fetch('/models/mx52016/parts-ref.json');
+    refResponse = await fetch('models/mx52016/parts-ref.json');
   } catch (_error) {
     return;
   }

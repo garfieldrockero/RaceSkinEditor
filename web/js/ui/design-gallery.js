@@ -146,7 +146,7 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
         if (mine !== loadToken) return;
         if (item.pattern === null) continue;
         const file = `${String(item.pattern).padStart(3, '0')}.png`;
-        const url = `/templates/${templateKey}/patterns/${file}`;
+        const url = `templates/${templateKey}/patterns/${file}`;
         let image = new Image();
         image.src = url;
         try {
