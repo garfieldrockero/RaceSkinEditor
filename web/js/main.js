@@ -432,7 +432,7 @@ function renderSymmetry() {
 function toggleSymmetry() {
   if (!app.ready || paintTool.busy()) return;
   if (mirrorAxis() === null) {
-    say('Esta plantilla no tiene eje de simetría. Genera mirror.json con tools/mirror_axis.py.');
+    say('Esta plantilla no tiene eje de simetría.');
     return;
   }
   let on;

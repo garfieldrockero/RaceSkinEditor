@@ -67,7 +67,7 @@ export async function loadTemplate(key, { onImage, onError }) {
   return { patterns, mirror: await loadMirror(base), parts: await loadParts(base), fileOf, get, ensure };
 }
 
-// parts.json (tools/parts_map.py) es opcional: sin él no hay enganche a pieza.
+// parts.json es opcional: sin él no hay enganche a pieza.
 async function loadParts(base) {
   try {
     const response = await fetch(`${base}parts.json`);
@@ -78,7 +78,7 @@ async function loadParts(base) {
   }
 }
 
-// mirror.json (tools/mirror_axis.py) es opcional: sin él no hay simetría.
+// mirror.json es opcional: sin él no hay simetría.
 async function loadMirror(base) {
   try {
     const response = await fetch(`${base}mirror.json`);
