@@ -6,9 +6,26 @@ import { parseParts } from '../editor/parts.js';
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const FILE_RE = /^(patterns\/)?[a-z0-9_]+\.png$/;
 const PATTERN_RE = /^patterns\/([0-9]{3})\.png$/;
+const PATTERN_COLOR_KEY_RE = /^[0-9]{3}$/;
+const PATTERN_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+// Colores propios de algunos diseños: manifest.patternColors = { "024": ["#rrggbb", … ×3] }.
+// Devuelve un Map de índice (número) a tres colores; las entradas no válidas se ignoran.
+export function parsePatternColors(raw) {
+  const colors = new Map();
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return colors;
+  for (const [key, value] of Object.entries(raw)) {
+    if (!PATTERN_COLOR_KEY_RE.test(key)) continue;
+    if (!Array.isArray(value) || value.length !== 3) continue;
+    if (!value.every((color) => typeof color === 'string' && PATTERN_COLOR_RE.test(color))) continue;
+    colors.set(Number(key), value.map((color) => color.toLowerCase()));
+  }
+  return colors;
+}
 
 // loadTemplate(key, { onImage(file), onError(file) })
-//   -> { patterns: [n], mirror: { c, score } | null, parts, fileOf(name), get(file), ensure(file) }
+//   -> { patterns: [n], patternColors: Map<n, [c1, c2, c3]>, mirror: { c, score } | null, parts,
+//        fileOf(name), get(file), ensure(file) }
 // get() es síncrono (lo que pide el compositor): devuelve la imagen o null y, si falta, la carga.
 export async function loadTemplate(key, { onImage, onError }) {
   if (!KEY_RE.test(key)) throw new Error('Nombre de plantilla no válido.');
@@ -17,6 +34,7 @@ export async function loadTemplate(key, { onImage, onError }) {
   if (!response.ok) throw new Error(`No se pudo leer la plantilla de «${key}».`);
   const manifest = await response.json();
   const files = new Map(Object.entries(manifest?.files ?? {}));
+  const patternColors = parsePatternColors(manifest?.patternColors);
   const listed = Array.isArray(files.get('patterns')) ? files.get('patterns') : [];
   const patterns = [];
   for (const file of listed) {
@@ -64,7 +82,9 @@ export async function loadTemplate(key, { onImage, onError }) {
     return typeof file === 'string' && FILE_RE.test(file) ? file : null;
   }
 
-  return { patterns, mirror: await loadMirror(base), parts: await loadParts(base), fileOf, get, ensure };
+  return {
+    patterns, patternColors, mirror: await loadMirror(base), parts: await loadParts(base), fileOf, get, ensure,
+  };
 }
 
 // parts.json es opcional: sin él no hay enganche a pieza.

@@ -11,12 +11,18 @@ export const designName = (patterns, index) => {
 
 // createDesignTab(container, { getStore(), defaultColors, isReady(), dispatch(action) -> bool,
 //     showPaint(), say(message) })
-//   -> { load(templateKey, patterns), update(doc), focus() }
+//   -> { load(templateKey, patterns, patternColors), update(doc), focus() }
 export function createDesignTab(container, api) {
   let patterns = [];
+  let patternColors = new Map();
   let colors = [...api.defaultColors];
   let gestureCount = 0;
   let gesture = null;
+
+  const colorsFor = (index) => {
+    const own = patternColors.get(index);
+    return Array.isArray(own) && own.length === 3 ? [...own] : [...api.defaultColors];
+  };
 
   // La capa de diseño es la de tipo «pattern» que está más abajo en la pintura.
   const patternLayer = (doc) => doc.layers.find((layer) => layer.type === 'pattern') ?? null;
@@ -33,6 +39,7 @@ export function createDesignTab(container, api) {
     if (!api.isReady()) return;
     const layer = patternLayer(api.getStore().getState().doc);
     const label = designName(patterns, index);
+    const palette = colorsFor(index);
     if (layer?.locked) {
       api.say(`«${layer.name}» está bloqueada. Desbloquéala para cambiar de diseño.`);
       return;
@@ -42,7 +49,11 @@ export function createDesignTab(container, api) {
       if (layer.props.index !== index || !layer.visible) {
         const ok = api.dispatch({
           type: 'updateLayer', id: layer.id,
-          patch: { visible: true, props: { index }, ...(isAutoDesignName(layer.name) ? { name: label } : {}) },
+          patch: {
+            visible: true,
+            props: { index, colors: palette },
+            ...(isAutoDesignName(layer.name) ? { name: label } : {}),
+          },
         });
         if (!ok) return;
       }
@@ -54,7 +65,7 @@ export function createDesignTab(container, api) {
       while (layers[at]?.type === 'fill') at += 1;
       const ok = api.dispatch({
         type: 'addLayer', index: at,
-        layer: { type: 'pattern', name: label, props: { index, colors: [...colors] } },
+        layer: { type: 'pattern', name: label, props: { index, colors: palette } },
       });
       if (!ok) return;
     }
@@ -81,11 +92,12 @@ export function createDesignTab(container, api) {
   }
 
   return {
-    load(templateKey, list) {
+    load(templateKey, list, ownColors = new Map()) {
       patterns = list;
+      patternColors = ownColors instanceof Map ? ownColors : new Map();
       colors = [...api.defaultColors];
       gesture = null;
-      gallery.load(templateKey, list);
+      gallery.load(templateKey, list, patternColors);
     },
     update(doc) {
       const layer = patternLayer(doc);

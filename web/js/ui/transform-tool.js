@@ -6,6 +6,7 @@ import { movePatch, scalePatch, rotatePatch } from '../editor/transform.js';
 import { snapLines, snapMove } from '../editor/snap.js';
 import { withPieceLines } from '../editor/parts.js';
 import { token } from './dom.js';
+import { isLocked } from './aspect-lock.js';
 
 // Medidas en píxeles CSS de la pantalla.
 const HANDLE_SIZE = 10;
@@ -165,7 +166,8 @@ export function createTransformTool(api) {
       const dy = grabbed.y - point.y;
       active = 'scale';
       return editGesture(handle.layer,
-        (to, event) => scalePatch(handle.layer, handle.box, sx, sy, { x: to.x + dx, y: to.y + dy }, event.shiftKey),
+        (to, event) => scalePatch(handle.layer, handle.box, sx, sy, { x: to.x + dx, y: to.y + dy },
+          isLocked() !== Boolean(event.shiftKey)),
         'Escalada');
     }
 

@@ -4,6 +4,7 @@ import { colorField } from '../ui/color-field.js';
 import { rangeNumber } from '../ui/range-number.js';
 import { createAlerts } from '../ui/alerts.js';
 import { createDesignGallery } from '../ui/design-gallery.js';
+import { parsePatternColors } from '../ui/templates.js';
 import { createFinishPanel } from '../ui/finish-panel.js';
 import { sideRotation, halfTurn, turnPatch } from '../ui/insert.js';
 import { readoutText } from '../ui/transform-tool.js';
@@ -14,6 +15,8 @@ import { attachTooltip, createHelpTip } from '../ui/tooltips.js';
 import { HINTS, TOUR, TOOLTIPS, HELP } from '../ui/help-texts.js';
 import { TOOLS, SYMMETRY } from '../ui/toolbar.js';
 import { createTour } from '../ui/tour.js';
+import { isLocked, setLocked, onChange, scaleWithAspect } from '../ui/aspect-lock.js';
+import { createPropsPanel } from '../ui/props.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -261,6 +264,32 @@ test('designGallery: valida la plantilla, pinta botones y sincroniza estado', as
   gallery.dispose();
   assertEqual(container.children.length, 0);
   container.remove();
+});
+
+test('patternColors: valida índices de 3 dígitos y colores #rrggbb', () => {
+  const valid = parsePatternColors({
+    '024': ['#F2F2EE', '#15181e', '#c8102e'],
+    '025': ['#f2f2ee', '#15181e', '#c8102e'],
+  });
+  assertEqual(valid.size, 2);
+  assertDeepEqual(valid.get(24), ['#f2f2ee', '#15181e', '#c8102e']);
+  assertDeepEqual(valid.get(25), ['#f2f2ee', '#15181e', '#c8102e']);
+
+  const mixed = parsePatternColors({
+    '24': ['#f2f2ee', '#15181e', '#c8102e'],
+    'abc': ['#f2f2ee', '#15181e', '#c8102e'],
+    '026': ['#f2f2ee', '#15181e'],
+    '027': ['#f2f2ee', '#15181e', 'c8102e'],
+    '028': ['#f2f2ee', '#15181e', '#c8102'],
+    '029': ['#f2f2ee', '#15181e', 123456],
+    '030': ['#f2f2ee', '#15181e', '#c8102e'],
+  });
+  assertEqual(mixed.size, 1);
+  assertDeepEqual(mixed.get(30), ['#f2f2ee', '#15181e', '#c8102e']);
+
+  assertEqual(parsePatternColors(null).size, 0);
+  assertEqual(parsePatternColors([]).size, 0);
+  assertEqual(parsePatternColors({ '031': '#f2f2ee,#15181e,#c8102e' }).size, 0);
 });
 
 test('designGallery: un load nuevo sustituye al anterior', async () => {
@@ -652,4 +681,111 @@ test('tour: se esconde mientras está suspendido o hay un diálogo abierto', asy
   assert(t.shown(), 'al cerrarlo');
   dialog.remove();
   t.cleanup();
+});
+
+test('aspectLock: estado compartido, se recuerda y ajusta el lado con proporción', () => {
+  const stored = localStorage.getItem('skins.aspect-lock');
+  const seen = [];
+  const off = onChange((value) => seen.push(value));
+  setLocked(false);
+  assertEqual(isLocked(), false);
+  setLocked(true);
+  assertEqual(isLocked(), true);
+  assertEqual(localStorage.getItem('skins.aspect-lock'), '1');
+  assertEqual(seen.at(-1), true);
+  setLocked(false);
+  assertEqual(seen.at(-1), false);
+  assertEqual(localStorage.getItem('skins.aspect-lock'), '0');
+  off();
+  setLocked(true);
+  assertEqual(seen.at(-1), false);
+  setLocked(false);
+
+  assertDeepEqual(scaleWithAspect({ w: 400, h: 200 }, 'w', 300), { w: 300, h: 150 });
+  assertDeepEqual(scaleWithAspect({ w: 400, h: 200 }, 'h', 50), { w: 100, h: 50 });
+  assertDeepEqual(scaleWithAspect({ w: 100, h: 33 }, 'w', 50), { w: 50, h: 17 });
+  assertDeepEqual(scaleWithAspect({ w: 100, h: 33 }, 'h', 16), { w: 48, h: 16 });
+  assertDeepEqual(scaleWithAspect({ w: 0, h: 100 }, 'w', 50), { w: 50 });
+  assertDeepEqual(scaleWithAspect({ w: 400, h: 200 }, 'x', 10), { x: 10 });
+
+  setLocked(stored === '1');
+  if (stored === null) localStorage.removeItem('skins.aspect-lock');
+  else localStorage.setItem('skins.aspect-lock', stored);
+});
+
+test('props: el candado ajusta ancho y alto en un solo gesto de deshacer', () => {
+  const stored = localStorage.getItem('skins.aspect-lock');
+  setLocked(false);
+  const body = mount(document.createElement('div'));
+  let current = {
+    id: 'l1', type: 'rect', name: 'Rect', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false,
+    props: { x: 10, y: 20, w: 100, h: 33, rotation: 0, color: '#ff0000', radius: 0 },
+  };
+  const patches = [];
+  let panel = null;
+  panel = createPropsPanel(body, {
+    getLayer: () => current,
+    getTarget: () => 'paint',
+    patch: (id, patch, gesture) => {
+      patches.push({ id, patch, gesture });
+      current = { ...current, props: { ...current.props, ...patch.props } };
+      panel.update(current);
+      return true;
+    },
+    fonts: ['system-ui'],
+    getPatterns: () => [],
+    patternName: (l) => l.name,
+    position: { place() {}, center() {} },
+  });
+  panel.update(current);
+  const lock = body.querySelector('button[aria-label="Mantener proporción"]');
+  assert(lock);
+  assertEqual(lock.getAttribute('aria-pressed'), 'false');
+  const tipId = lock.getAttribute('aria-describedby');
+  const tipParent = tipId ? document.getElementById(tipId)?.closest('.tooltip') : null;
+  const inputFor = (text) => {
+    const label = [...body.querySelectorAll('label')].find((el) => el.textContent === text);
+    return label ? document.getElementById(label.getAttribute('for')) : null;
+  };
+  const width = inputFor('Ancho');
+  const height = inputFor('Alto');
+  assert(width && height);
+  assertEqual(width.value, '100');
+  assertEqual(height.value, '33');
+
+  lock.click();
+  assertEqual(lock.getAttribute('aria-pressed'), 'true');
+  assertEqual(isLocked(), true);
+
+  width.value = '50';
+  fire(width, 'input');
+  assertDeepEqual(patches.at(-1).patch, { props: { w: 50, h: 17 } });
+  assertEqual(height.value, '17');
+  const gesture = patches.at(-1).gesture;
+
+  width.value = '49';
+  fire(width, 'input');
+  // La proporción sale del inicio del gesto (100 × 33), no del 50 × 17 ya redondeado.
+  assertDeepEqual(patches.at(-1).patch, { props: { w: 49, h: 16 } });
+  assertEqual(patches.at(-1).gesture, gesture);
+  fire(width, 'change');
+
+  height.value = '8';
+  fire(height, 'input');
+  assertDeepEqual(patches.at(-1).patch, { props: { w: 25, h: 8 } });
+  assertEqual(width.value, '25');
+  fire(height, 'change');
+
+  lock.click();
+  assertEqual(lock.getAttribute('aria-pressed'), 'false');
+  width.value = '60';
+  fire(width, 'input');
+  assertDeepEqual(patches.at(-1).patch, { props: { w: 60 } });
+  assertEqual(height.value, '8');
+
+  tipParent?.remove();
+  body.remove();
+  setLocked(stored === '1');
+  if (stored === null) localStorage.removeItem('skins.aspect-lock');
+  else localStorage.setItem('skins.aspect-lock', stored);
 });

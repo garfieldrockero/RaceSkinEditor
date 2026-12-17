@@ -972,11 +972,12 @@ function showViewerError(message) {
   fail(message);
 }
 
-function defaultDoc(entry, patterns) {
+function defaultDoc(entry, patterns, patternColors) {
   const doc = createEmptyDoc(entry.key, entry.paintSize);
   const base = { id: 'l1', visible: true, locked: false, opacity: 1, blend: 'source-over' };
+  const firstColors = patternColors?.get?.(patterns[0]) ?? PAINT_COLORS;
   doc.layers.push(patterns.length
-    ? { ...base, name: designName(patterns, patterns[0]), type: 'pattern', props: { index: patterns[0], colors: [...PAINT_COLORS] } }
+    ? { ...base, name: designName(patterns, patterns[0]), type: 'pattern', props: { index: patterns[0], colors: [...firstColors] } }
     : { ...base, name: 'Base', type: 'fill', props: { color: PAINT_COLORS[0] } });
   return doc;
 }
@@ -1021,7 +1022,7 @@ async function openCar(entry, incoming = null) {
     composed = { paint: null, spec: null };
     propsPanel.reset();
     paintTool.forget();
-    const fresh = defaultDoc(entry, template.patterns);
+    const fresh = defaultDoc(entry, template.patterns, template.patternColors);
     showDoc(incoming ?? recovered?.doc ?? fresh);
     // Lo recuperado cuenta como sin guardar si no es el diseño de partida.
     savedDoc = recovered ? createStore(fresh).getState().doc : store.getState().doc;
@@ -1032,7 +1033,7 @@ async function openCar(entry, incoming = null) {
     compose();
     view2d.fit();
     renderGuideButtons();
-    designTab.load(entry.template, template.patterns);
+    designTab.load(entry.template, template.patterns, template.patternColors);
     designTab.update(store.getState().doc);
     tabs.show(incoming || recovered || PAINT_TOOLS.has(toolId) ? 'layers' : 'design');
     setText(document, 'car-name', entry.name);

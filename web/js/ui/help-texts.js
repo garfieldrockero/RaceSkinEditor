@@ -64,6 +64,10 @@ export const TOOLTIPS = {
   up: { title: 'Subir capa', text: 'La pone por encima de la siguiente.' },
   down: { title: 'Bajar capa', text: 'La pone por debajo de la anterior.' },
   delete: { title: 'Eliminar capa', key: 'Supr' },
+  aspectLock: {
+    title: 'Mantener proporción',
+    text: 'Mantener proporción al cambiar el tamaño (Mayús lo invierte al arrastrar)',
+  },
 };
 
 export const HINTS = {

@@ -333,6 +333,15 @@
 .prop-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
 .prop-pair .prop-row-wide { grid-template-columns: auto minmax(0, 1fr); }
 .prop-pair .prop-row > label { min-inline-size: 48px; }
+.prop-pair-size {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-1);
+}
+.prop-pair-size .prop-row > label { min-inline-size: 0; }
+.prop-aspect { display: grid; place-items: center; }
+.prop-aspect-btn { inline-size: var(--hit); block-size: var(--hit); color: var(--text-muted); }
+.prop-aspect-btn:hover:not(:disabled, [aria-pressed="true"]) { color: var(--text); }
 .prop-stop { display: grid; grid-template-columns: minmax(0, 1fr) 56px auto auto; align-items: center; gap: var(--sp-1); }
 .prop-stop .color-field-controls { gap: var(--sp-1); }
 .prop-stop .color-field > .field-label {

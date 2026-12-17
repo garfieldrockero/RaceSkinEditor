@@ -25,9 +25,22 @@ function patternIndex(value) {
   return null;
 }
 
+function safePatternColors(raw) {
+  const colors = new Map();
+  if (!(raw instanceof Map)) return colors;
+  for (const [index, value] of raw) {
+    if (!Number.isInteger(index) || index < 0 || index > 999) continue;
+    if (!Array.isArray(value) || value.length !== 3) continue;
+    const normalized = value.map(normalizeHex);
+    if (normalized.every(Boolean)) colors.set(index, normalized);
+  }
+  return colors;
+}
+
 export function createDesignGallery(container, { onPick, onColor, onCommit } = {}) {
   const state = { index: null, colors: [...DEFAULT_COLORS] };
   let colorsKey = DEFAULT_COLORS.join(',');
+  let patternColors = new Map();
   let items = [];
   let loadToken = 0;
 
@@ -61,8 +74,10 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
 
   function paintItem(item) {
     if (!item.data) return;
+    // Un diseño con colores propios se enseña siempre con ellos; el resto, con los colores activos.
+    const colors = (item.pattern !== null && patternColors.get(item.pattern)) || state.colors;
     const pixels = new ImageData(new Uint8ClampedArray(item.data.data), THUMB, THUMB);
-    if (Array.isArray(state.colors) && state.colors.length === 3) recolorPixels(pixels.data, state.colors);
+    if (Array.isArray(colors) && colors.length === 3) recolorPixels(pixels.data, colors);
     item.ctx.putImageData(pixels, 0, 0);
   }
 
@@ -124,11 +139,12 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
     return item;
   }
 
-  function load(templateKey, patterns) {
+  function load(templateKey, patterns, ownColors = new Map()) {
     if (typeof templateKey !== 'string' || !KEY_RE.test(templateKey)) {
       throw new Error('Nombre de plantilla no válido.');
     }
     const list = Array.isArray(patterns) ? patterns : [];
+    patternColors = safePatternColors(ownColors);
     loadToken += 1;
     const mine = loadToken;
     items = list.map((raw, position) => makeItem(raw, position));

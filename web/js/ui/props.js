@@ -3,6 +3,9 @@
 import { h, icon, uid } from './dom.js';
 import { colorField } from './color-field.js';
 import { rangeNumber } from './range-number.js';
+import { attachTooltip } from './tooltips.js';
+import { TOOLTIPS } from './help-texts.js';
+import { isLocked, setLocked, onChange, scaleWithAspect } from './aspect-lock.js';
 
 const BOXED_TYPES = new Set(['rect', 'ellipse', 'text', 'image']);
 
@@ -33,10 +36,12 @@ export function createPropsPanel(body, api) {
   let syncers = [];
   let gestureCount = 0;
   let moreOpen = false; // se recuerda al cambiar de capa
+  let aspectButton = null;
 
   // Conecta un control: cada 'input' cambia el documento y los de un mismo gesto se deshacen juntos.
   function bind(control, read, parse, toPatch) {
     let gesture = null;
+    let gestureBase = null;
     control.addEventListener('input', () => {
       const layer = api.getLayer();
       const value = parse(control);
@@ -44,11 +49,13 @@ export function createPropsPanel(body, api) {
       if (gesture === null) {
         gestureCount += 1;
         gesture = `props-${gestureCount}`;
+        gestureBase = layer;
       }
-      api.patch(layer.id, toPatch(value, layer), gesture);
+      api.patch(layer.id, toPatch(value, layer, gestureBase), gesture);
     });
     const end = () => {
       gesture = null;
+      gestureBase = null;
     };
     control.addEventListener('change', end);
     control.addEventListener('blur', end);
@@ -74,14 +81,50 @@ export function createPropsPanel(body, api) {
   const parseText = (control) => control.value;
   const propPatch = (key) => (value) => ({ props: { [key]: value } });
 
-  function numberField(label, key, { min = -100000, max = 100000, fallback = 0 } = {}) {
+  function numberField(label, key, { min = -100000, max = 100000, fallback = 0, proportional = false } = {}) {
     const input = h('input', { type: 'number', class: 'input', min, max, step: 'any' });
-    bind(input, (layer) => Math.round(layer.props[key] ?? fallback), parseNumber(min, max), propPatch(key));
+    bind(input, (layer) => Math.round(layer.props[key] ?? fallback), parseNumber(min, max),
+      (value, layer, base) => ({
+        props: proportional && isLocked()
+          ? scaleWithAspect((base ?? layer).props, key, value)
+          : { [key]: value },
+      }));
     return row(label, input);
   }
 
   function pair(...fields) {
     return h('div', { class: 'prop-pair' }, ...fields);
+  }
+
+  function refreshAspectButton(locked = isLocked()) {
+    if (!aspectButton) return;
+    aspectButton.setAttribute('aria-pressed', String(locked));
+    const use = aspectButton.querySelector('use');
+    if (use) use.setAttribute('href', `assets/icons.svg#i-${locked ? 'lock' : 'unlock'}`);
+  }
+
+  function ensureAspectButton() {
+    if (!aspectButton) {
+      aspectButton = h('button', {
+        type: 'button',
+        class: 'btn btn-icon btn-ghost prop-aspect-btn',
+        'aria-label': 'Mantener proporción',
+        'aria-pressed': String(isLocked()),
+        on: { click: () => setLocked(!isLocked()) },
+      }, icon(isLocked() ? 'lock' : 'unlock'));
+      attachTooltip(aspectButton, TOOLTIPS.aspectLock, { sides: ['left', 'top'] });
+      onChange((locked) => refreshAspectButton(locked));
+    }
+    refreshAspectButton();
+    return aspectButton;
+  }
+
+  // Ancho y alto con el botón de proporción entre los dos campos.
+  function sizePair() {
+    return h('div', { class: 'prop-pair prop-pair-size' },
+      numberField('Ancho', 'w', { min: 0, proportional: true }),
+      h('div', { class: 'prop-aspect' }, ensureAspectButton()),
+      numberField('Alto', 'h', { min: 0, proportional: true }));
   }
 
   function rangeField(label, { min, max, unit, read, toPatch }) {
@@ -224,7 +267,7 @@ export function createPropsPanel(body, api) {
     ['rect', () => [
       oneColor(),
       pair(numberField('X', 'x'), numberField('Y', 'y')),
-      pair(numberField('Ancho', 'w', { min: 0 }), numberField('Alto', 'h', { min: 0 })),
+      sizePair(),
       rotation(),
       propRange('Esquinas', 'radius', 0, 512, 'px'),
     ]],
@@ -262,7 +305,7 @@ export function createPropsPanel(body, api) {
     }],
     ['image', () => [
       pair(numberField('X', 'x'), numberField('Y', 'y')),
-      pair(numberField('Ancho', 'w', { min: 0 }), numberField('Alto', 'h', { min: 0 })),
+      sizePair(),
       rotation(),
     ]],
     ['pattern', () => [
