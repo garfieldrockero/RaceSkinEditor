@@ -12,6 +12,18 @@ const ROTATE_STEM = 28;
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 const RESIZE_CURSORS = ['ew-resize', 'nwse-resize', 'ns-resize', 'nesw-resize'];
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+const READOUT_HEIGHT = 22;
+const READOUT_PAD = 8;
+const READOUT_GAP = 16;
+const READOUT_MARGIN = 4;
+
+// Texto de la etiqueta de medida: escalar, girar o mover.
+export function readoutText(kind, values) {
+  if (kind === 'scale') return `${Math.round(values.w)} × ${Math.round(values.h)} px`;
+  if (kind === 'rotate') return `${((Math.round(values.rotation) % 360) + 360) % 360}°`;
+  if (kind === 'move') return `X ${Math.round(values.x)} · Y ${Math.round(values.y)}`;
+  return '';
+}
 
 // createTransformTool(api) -> { setTool(id), getTool(), down, cursorFor, key, drawOverlay }
 //   api = {
@@ -24,6 +36,7 @@ export function createTransformTool(api) {
   let tool = 'select';
   let gestureCount = 0;
   let nudgeKey = '';
+  let active = null; // 'scale' | 'rotate' | 'move' | null
 
   const context = () => ({ measureText: api.measureText, assets: api.getAssets() });
   const boxOf = (layer) => layerBox(layer, context());
@@ -75,9 +88,13 @@ export function createTransformTool(api) {
         if (api.patch(layer.id, props, key)) changed = true;
       },
       end() {
+        active = null;
+        api.redraw?.();
         if (changed) api.say(`${done}: ${layer.name}`);
       },
       cancel() {
+        active = null;
+        api.redraw?.();
         if (changed) api.undo();
         changed = false;
         api.say('Cambio cancelado');
@@ -104,6 +121,7 @@ export function createTransformTool(api) {
     const point = view.toDoc(screen.x, screen.y);
     const handle = handleAt(screen, point, view);
     if (handle?.kind === 'rotate') {
+      active = 'rotate';
       return editGesture(handle.layer,
         (to, event) => rotatePatch(handle.layer, handle.box, point, to, event.shiftKey), 'Girada');
     }
@@ -113,6 +131,7 @@ export function createTransformTool(api) {
       const grabbed = view.toDoc(x, y);
       const dx = grabbed.x - point.x;
       const dy = grabbed.y - point.y;
+      active = 'scale';
       return editGesture(handle.layer,
         (to, event) => scalePatch(handle.layer, handle.box, sx, sy, { x: to.x + dx, y: to.y + dy }, event.shiftKey),
         'Escalada');
@@ -123,7 +142,9 @@ export function createTransformTool(api) {
 
     if (hit) {
       if (hit.id !== selected?.id) api.select(hit.id);
-      return hit.locked ? lockedGesture(hit) : moveGesture(hit, point);
+      if (hit.locked) return lockedGesture(hit);
+      active = 'move';
+      return moveGesture(hit, point);
     }
     // Fuera de cualquier capa: arrastrar desplaza la vista y un clic quita la selección.
     return { pan: true, click: () => api.select(null) };
@@ -172,6 +193,24 @@ export function createTransformTool(api) {
       api.say(`Movida ${step} px: ${layer.name}`);
     }
     return true;
+  }
+
+  function readout(layer, box) {
+    if (!layer || !active) return '';
+    const p = layer.props;
+    if (active === 'move') {
+      return layer.type === 'ellipse'
+        ? readoutText('move', { x: p.cx, y: p.cy })
+        : readoutText('move', { x: p.x ?? 0, y: p.y ?? 0 });
+    }
+    if (active === 'scale') {
+      if (layer.type === 'ellipse') return readoutText('scale', { w: p.rx, h: p.ry });
+      if (layer.type === 'rect' || layer.type === 'image') {
+        return readoutText('scale', { w: p.w ?? 0, h: p.h ?? 0 });
+      }
+      return readoutText('scale', { w: box.w, h: box.h });
+    }
+    return readoutText(active, box);
   }
 
   // Caja de selección, en píxeles CSS de la vista 2D.
@@ -224,6 +263,33 @@ export function createTransformTool(api) {
       ctx.arc(handles.rotate.x, handles.rotate.y, HANDLE_SIZE / 2 + 1, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+    }
+
+    if (active) {
+      const text = readout(layer, box);
+      if (text) {
+        ctx.setLineDash([]);
+        ctx.font = `600 12px ${token('--font-ui')}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const width = ctx.measureText(text).width + READOUT_PAD * 2;
+        const centre = view.toScreen(box.cx, box.cy);
+        const lowest = Math.max(...handles.corners.map((c) => c.y));
+        const highest = Math.min(...handles.corners.map((c) => c.y));
+        let top = lowest + READOUT_GAP;
+        if (top + READOUT_HEIGHT > ctx.canvas.clientHeight) top = highest - READOUT_GAP - READOUT_HEIGHT;
+        const maxLeft = ctx.canvas.clientWidth - READOUT_MARGIN - width;
+        const left = Math.max(READOUT_MARGIN, Math.min(centre.x - width / 2, maxLeft));
+        ctx.fillStyle = token('--surface-raised');
+        ctx.beginPath();
+        ctx.roundRect(left, top, width, READOUT_HEIGHT, 4);
+        ctx.fill();
+        ctx.strokeStyle = token('--accent');
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = token('--text');
+        ctx.fillText(text, left + width / 2, top + READOUT_HEIGHT / 2);
+      }
     }
     ctx.restore();
   }

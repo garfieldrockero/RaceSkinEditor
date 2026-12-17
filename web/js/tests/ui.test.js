@@ -6,6 +6,7 @@ import { createAlerts } from '../ui/alerts.js';
 import { createDesignGallery } from '../ui/design-gallery.js';
 import { createFinishPanel } from '../ui/finish-panel.js';
 import { sideRotation, halfTurn, turnPatch } from '../ui/insert.js';
+import { readoutText } from '../ui/transform-tool.js';
 import { layerBox, createTextMeasurer } from '../editor/hittest.js';
 import { placeBox } from '../ui/place.js';
 import { hintFor, createHintLine } from '../ui/hint-line.js';
@@ -333,6 +334,13 @@ test('sideRotation: 180 solo en el costado de arriba', () => {
   assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, covered: (x, y) => y > 1000 }), 0); // su reflejo se ve
   assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, covered: undefined }), 180); // sin WebGL
   assertEqual(sideRotation({ x: 900, y: 620 }, { ...car, mirrorC: null }), 0);
+});
+
+test('readoutText: medidas de escalar, girar y mover', () => {
+  assertEqual(readoutText('scale', { w: 240.4, h: 119.6 }), '240 × 120 px');
+  assertEqual(readoutText('rotate', { rotation: -25 }), '335°');
+  assertEqual(readoutText('rotate', { rotation: 360 }), '0°');
+  assertEqual(readoutText('move', { x: 638.2, y: 1747.8 }), 'X 638 · Y 1748');
 });
 
 test('turnPatch: girar 180 no mueve el centro del texto', () => {
