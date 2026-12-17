@@ -2,7 +2,9 @@
 
 import { test, assert, assertEqual, assertDeepEqual, assertThrows } from './runner.js';
 import { createStore, createEmptyDoc, nextLayerId, canAddLayer, MAX_HISTORY } from '../editor/store.js';
-import { validateLayerProps, swatchOf, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES } from '../editor/layers.js';
+import {
+  validateLayerProps, swatchOf, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES, FLIP_TYPES,
+} from '../editor/layers.js';
 import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
 import { layerBox, containsPoint, hitTest, createTextMeasurer } from '../editor/hittest.js';
@@ -314,6 +316,58 @@ test('layers: validateProject quita las claves ajenas al tipo, también en las p
   for (const layer of clean.layers) assertDeepEqual(layer.props, VALID_PROPS[layer.type], layer.type);
 });
 
+test('layers: flipX y flipY son opcionales y solo booleanos en los tipos con caja', () => {
+  const assets = new Set(['a1']);
+  for (const type of FLIP_TYPES) {
+    const props = VALID_PROPS[type];
+    validateLayerProps(type, { ...props, flipX: true, flipY: false }, assets);
+    validateLayerProps(type, props, assets);
+    for (const bad of [{ flipX: 1 }, { flipX: 'true' }, { flipY: 0 }, { flipY: null }]) {
+      assertThrows(() => validateLayerProps(type, { ...props, ...bad }, assets), 'project_invalid');
+    }
+  }
+  const project = {
+    format: 'skinsiracing-project', version: 1, car: 'mx52016', size: 2048,
+    layers: [
+      { id: 'l1', type: 'fill', name: 'Fondo', visible: true, locked: false, opacity: 1, blend: 'source-over', props: { color: '#000000', flipX: true } },
+      { id: 'l2', type: 'rect', name: 'Caja', visible: true, locked: false, opacity: 1, blend: 'source-over', props: { ...VALID_PROPS.rect, flipY: true } },
+    ],
+    spec: { layers: [] }, assets: {},
+  };
+  const clean = validateProject(project);
+  assertEqual(clean.layers[0].props.flipX, undefined, 'un tipo sin caja no guarda flipX');
+  assertEqual(clean.layers[1].props.flipY, true);
+  assertEqual(clean.layers[1].props.flipX, undefined);
+  project.layers[1].props.flipX = 'no';
+  assertThrows(() => validateProject(project), 'project_invalid');
+});
+
+test('proyecto: sin flipX ni flipY se abre igual (proyectos antiguos)', () => {
+  const project = {
+    format: 'skinsiracing-project', version: 1, car: 'mx52016', size: 2048,
+    layers: [
+      { id: 'l1', type: 'rect', name: 'Caja', visible: true, locked: false, opacity: 1, blend: 'source-over', props: VALID_PROPS.rect },
+      { id: 'l2', type: 'gradient', name: 'Degradado', visible: true, locked: false, opacity: 1, blend: 'source-over', props: VALID_PROPS.gradient },
+    ],
+    spec: { layers: [] }, assets: {},
+  };
+  const clean = validateProject(project);
+  assertDeepEqual(clean.layers.map((layer) => layer.props), [VALID_PROPS.rect, VALID_PROPS.gradient]);
+  const { compositor, warnings } = renderLayers(clean.layers);
+  assertEqual(warnings.length, 0);
+});
+
+test('store: cada pulsación de voltear es un paso de deshacer', () => {
+  const store = storeWith([rect(10, 20, 40, 20, '#ff0000')]);
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { props: { flipX: true } } });
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { props: { flipX: false } } });
+  assertEqual(store.getState().doc.layers[0].props.flipX, false);
+  store.undo();
+  assertEqual(store.getState().doc.layers[0].props.flipX, true);
+  store.undo();
+  assertEqual(store.getState().doc.layers[0].props.flipX, undefined);
+});
+
 test('layers: la miniatura solo admite colores hexadecimales', () => {
   assertEqual(swatchOf({ props: { color: '#abcdef' } }), '#abcdef');
   assertEqual(swatchOf({ props: { colors: ['#abcdef80'] } }), '#abcdef80');
@@ -408,6 +462,86 @@ test('compositor: texto', () => {
   assertEqual(warnings.length, 0);
   assertPixel(compositor, 32, 32, [255, 0, 0, 255]);
   assertPixel(compositor, 1, 1, [0, 0, 0, 0]);
+});
+
+test('compositor: flipX y flipY voltean sobre el centro de la caja', () => {
+  const asymmetric = canvasOf(8, 8, (c) => {
+    c.fillStyle = '#ff0000';
+    c.fillRect(0, 0, 4, 4);
+    c.fillStyle = '#00ff00';
+    c.fillRect(4, 0, 4, 4);
+    c.fillStyle = '#0000ff';
+    c.fillRect(0, 4, 4, 4);
+    c.fillStyle = '#ffff00';
+    c.fillRect(4, 4, 4, 4);
+  });
+  const assets = new Map([['a1', asset(asymmetric)]]);
+  const base = { asset: 'a1', x: 16, y: 16, w: 32, h: 32, rotation: 0 };
+  const draw = (props) => {
+    const { compositor, warnings } = renderLayers([{ type: 'image', props }], { assets });
+    assertEqual(warnings.length, 0);
+    return compositor;
+  };
+  const red = [255, 0, 0, 255];
+  const green = [0, 255, 0, 255];
+  const blue = [0, 0, 255, 255];
+  const yellow = [255, 255, 0, 255];
+
+  let c = draw(base);
+  assertPixel(c, 24, 24, red);
+  assertPixel(c, 40, 24, green);
+  assertPixel(c, 24, 40, blue);
+  assertPixel(c, 40, 40, yellow);
+
+  c = draw({ ...base, flipX: true });
+  assertPixel(c, 24, 24, green);
+  assertPixel(c, 40, 24, red);
+  assertPixel(c, 24, 40, yellow);
+  assertPixel(c, 40, 40, blue);
+
+  c = draw({ ...base, flipY: true });
+  assertPixel(c, 24, 24, blue);
+  assertPixel(c, 40, 24, yellow);
+  assertPixel(c, 24, 40, red);
+  assertPixel(c, 40, 40, green);
+
+  c = draw({ ...base, flipX: true, flipY: true });
+  assertPixel(c, 24, 24, yellow);
+  assertPixel(c, 40, 24, blue);
+  assertPixel(c, 24, 40, green);
+  assertPixel(c, 40, 40, red);
+});
+
+test('compositor: primero gira y después voltea en los ejes locales de la capa', () => {
+  const halves = canvasOf(8, 8, (c) => {
+    c.fillStyle = '#ff0000';
+    c.fillRect(0, 0, 4, 8);
+    c.fillStyle = '#00ff00';
+    c.fillRect(4, 0, 4, 8);
+  });
+  const assets = new Map([['a1', asset(halves)]]);
+  const base = { asset: 'a1', x: 16, y: 16, w: 32, h: 32, rotation: 90 };
+  let { compositor, warnings } = renderLayers([{ type: 'image', props: base }], { assets });
+  assertEqual(warnings.length, 0);
+  assertPixel(compositor, 32, 24, [255, 0, 0, 255]);
+  assertPixel(compositor, 32, 40, [0, 255, 0, 255]);
+  ({ compositor, warnings } = renderLayers([{ type: 'image', props: { ...base, flipX: true } }], { assets }));
+  assertEqual(warnings.length, 0);
+  assertPixel(compositor, 32, 24, [0, 255, 0, 255]);
+  assertPixel(compositor, 32, 40, [255, 0, 0, 255]);
+});
+
+test('compositor: flipX en un degradado lo refleja de izquierda a derecha', () => {
+  const props = {
+    x0: 0, y0: 0, x1: SIZE, y1: 0,
+    stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#ffffff' }],
+  };
+  const plain = renderLayers([{ type: 'gradient', props }]).compositor;
+  assertPixel(plain, 0, 32, [2, 2, 2, 255], 4);
+  assertPixel(plain, 63, 32, [253, 253, 253, 255], 4);
+  const flipped = renderLayers([{ type: 'gradient', props: { ...props, flipX: true } }]).compositor;
+  assertPixel(flipped, 0, 32, [253, 253, 253, 255], 4);
+  assertPixel(flipped, 63, 32, [2, 2, 2, 255], 4);
 });
 
 test('compositor: image y raster', () => {
@@ -1030,6 +1164,25 @@ test('simetría: la copia de una imagen va en el sitio reflejado y girada 180°,
   assertPixel(compositor, 16, 53, [0, 0, 255, 255]);
   assertPixel(compositor, 7, 58, [0, 255, 0, 255]);
   assertPixel(compositor, 16, 58, [255, 0, 0, 255]);
+});
+
+test('simetría: una imagen con flipX conserva su volteo en la copia reflejada', () => {
+  const halves = canvasOf(8, 8, (c) => {
+    c.fillStyle = '#ff0000';
+    c.fillRect(0, 0, 4, 8);
+    c.fillStyle = '#00ff00';
+    c.fillRect(4, 0, 4, 8);
+  });
+  const assets = new Map([['a1', asset(halves)]]);
+  const compositor = mirrored([
+    { type: 'image', props: { asset: 'a1', x: 4, y: 4, w: 16, h: 8, rotation: 0, flipX: true } },
+  ], { assets });
+  // Original en la caja de arriba: el rojo pasa a la derecha y el verde a la izquierda.
+  assertPixel(compositor, 7, 6, [0, 255, 0, 255]);
+  assertPixel(compositor, 16, 6, [255, 0, 0, 255]);
+  // Copia abajo, girada 180° respecto del original volteado: vuelve a quedar rojo a la izquierda.
+  assertPixel(compositor, 7, 56, [255, 0, 0, 255]);
+  assertPixel(compositor, 16, 56, [0, 255, 0, 255]);
 });
 
 test('simetría: una imagen girada ocupa la caja reflejada', () => {

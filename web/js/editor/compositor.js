@@ -144,28 +144,35 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
     return scratch;
   }
 
-  // Voltea lo que se dibuje después respecto a la vertical local x = cx.
-  function flipAbout(c, cx) {
-    c.translate(2 * cx, 0);
-    c.scale(-1, 1);
+  // Voltea lo que se dibuje después respecto a (cx, cy), en los ejes locales del contexto actual.
+  function flipAbout(c, cx, cy, sx, sy) {
+    if (sx === 1 && sy === 1) return;
+    c.translate(cx, cy);
+    c.scale(sx, sy);
+    c.translate(-cx, -cy);
   }
 
-  // `flip`: es la copia reflejada de un texto o una imagen, y hay que deshacer el espejo del contenido.
+  // `reflect`: es la copia reflejada de un texto o una imagen, y hay que deshacer el espejo del contenido.
   const painters = new Map([
     ['fill', (ctx, p) => {
       ctx.fillStyle = p.color;
       ctx.fillRect(0, 0, size, size);
     }],
     ['rect', (ctx, p) => {
-      rotateAbout(ctx, p.x + p.w / 2, p.y + p.h / 2, p.rotation);
+      const cx = p.x + p.w / 2;
+      const cy = p.y + p.h / 2;
+      rotateAbout(ctx, cx, cy, p.rotation);
+      flipAbout(ctx, cx, cy, p.flipX === true ? -1 : 1, p.flipY === true ? -1 : 1);
       ctx.beginPath();
       ctx.roundRect(p.x, p.y, p.w, p.h, Math.min(p.radius, p.w / 2, p.h / 2));
       ctx.fillStyle = p.color;
       ctx.fill();
     }],
     ['ellipse', (ctx, p) => {
+      rotateAbout(ctx, p.cx, p.cy, p.rotation);
+      flipAbout(ctx, p.cx, p.cy, p.flipX === true ? -1 : 1, p.flipY === true ? -1 : 1);
       ctx.beginPath();
-      ctx.ellipse(p.cx, p.cy, p.rx, p.ry, p.rotation * DEG, 0, Math.PI * 2);
+      ctx.ellipse(p.cx, p.cy, p.rx, p.ry, 0, 0, Math.PI * 2);
       ctx.fillStyle = p.color;
       ctx.fill();
     }],
@@ -173,32 +180,43 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       ctx.drawImage(drawStripes(p), 0, 0);
     }],
     ['gradient', (ctx, p) => {
+      const half = size / 2;
+      flipAbout(ctx, half, half, p.flipX === true ? -1 : 1, p.flipY === true ? -1 : 1);
       const gradient = ctx.createLinearGradient(p.x0, p.y0, p.x1, p.y1);
       for (const stop of p.stops) gradient.addColorStop(stop.offset, stop.color);
       ctx.fillStyle = gradient;
       ctx.fillRect(0, 0, size, size);
     }],
-    ['text', (ctx, p, _doc, flip) => {
+    ['text', (ctx, p, _doc, reflect) => {
       rotateAbout(ctx, p.x, p.y, p.rotation);
       ctx.font = `${p.weight} ${p.size}px ${FONT_CSS.get(p.font)}`;
       ctx.textAlign = p.align;
       ctx.textBaseline = 'middle';
       ctx.fillStyle = p.color;
-      if (flip) {
+      const sx = (p.flipX === true ? -1 : 1) * (reflect ? -1 : 1);
+      const sy = p.flipY === true ? -1 : 1;
+      if (sx !== 1 || sy !== 1) {
         // Sobre el centro de la tinta, no sobre el anclaje: con align left o right no coinciden.
         const m = ctx.measureText(p.text);
-        flipAbout(ctx, p.x + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2);
+        flipAbout(ctx,
+          p.x + (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2,
+          p.y + (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2,
+          sx, sy);
       }
       ctx.fillText(p.text, p.x, p.y);
     }],
-    ['image', (ctx, p, doc, flip) => {
+    ['image', (ctx, p, doc, reflect) => {
       const image = asset(doc, p.asset);
       const x = p.x ?? 0;
       const y = p.y ?? 0;
       const w = p.w ?? image.width;
       const h = p.h ?? image.height;
-      rotateAbout(ctx, x + w / 2, y + h / 2, p.rotation ?? 0);
-      if (flip) flipAbout(ctx, x + w / 2);
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      rotateAbout(ctx, cx, cy, p.rotation ?? 0);
+      const sx = (p.flipX === true ? -1 : 1) * (reflect ? -1 : 1);
+      const sy = p.flipY === true ? -1 : 1;
+      flipAbout(ctx, cx, cy, sx, sy);
       ctx.drawImage(image, x, y, w, h);
     }],
     ['pattern', (ctx, p) => {

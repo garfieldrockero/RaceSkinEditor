@@ -6,6 +6,7 @@ import { rangeNumber } from './range-number.js';
 import { attachTooltip } from './tooltips.js';
 import { TOOLTIPS } from './help-texts.js';
 import { isLocked, setLocked, onChange, scaleWithAspect } from './aspect-lock.js';
+import { FLIP_TYPES } from '../editor/layers.js';
 
 const BOXED_TYPES = new Set(['rect', 'ellipse', 'text', 'image']);
 
@@ -37,6 +38,7 @@ export function createPropsPanel(body, api) {
   let gestureCount = 0;
   let moreOpen = false; // se recuerda al cambiar de capa
   let aspectButton = null;
+  let flipControls = null;
 
   // Conecta un control: cada 'input' cambia el documento y los de un mismo gesto se deshacen juntos.
   function bind(control, read, parse, toPatch) {
@@ -148,6 +150,43 @@ export function createPropsPanel(body, api) {
     field.element.addEventListener('focusout', end);
     syncers.push((layer) => field.set(Math.round(read(layer))));
     return field.element;
+  }
+
+  function ensureFlipControls() {
+    if (flipControls) return flipControls;
+    const button = (key, iconName, info) => {
+      const control = h('button', {
+        type: 'button',
+        class: 'btn btn-ghost btn-icon',
+        'aria-label': info.title,
+        'aria-pressed': 'false',
+        on: {
+          click: () => {
+            const layer = api.getLayer();
+            if (!layer) return;
+            api.patch(layer.id, { props: { [key]: !(layer.props[key] === true) } });
+          },
+        },
+      }, icon(iconName));
+      attachTooltip(control, info, { sides: ['left', 'top'] });
+      return { key, control };
+    };
+    const buttons = [
+      button('flipX', 'flip-h', TOOLTIPS.flipX),
+      button('flipY', 'flip-v', TOOLTIPS.flipY),
+    ];
+    const row = h('div', { class: 'prop-actions', role: 'group', 'aria-label': 'Voltear' },
+      ...buttons.map((entry) => entry.control));
+    flipControls = { row, buttons };
+    return flipControls;
+  }
+
+  function flipRow() {
+    const { row, buttons } = ensureFlipControls();
+    for (const { key, control } of buttons) {
+      syncers.push((layer) => control.setAttribute('aria-pressed', String(layer.props[key] === true)));
+    }
+    return row;
   }
 
   function positionRow(layer) {
@@ -377,6 +416,7 @@ export function createPropsPanel(body, api) {
     });
 
     const content = builders.get(layer.type)?.(layer) ?? [];
+    if (FLIP_TYPES.has(layer.type)) content.push(flipRow());
     if (BOXED_TYPES.has(layer.type)) content.push(positionRow(layer));
     const groups = [
       layer.locked ? h('p', { class: 'prop-empty', text: 'Capa bloqueada. Desbloquéala para editarla.' }) : null,

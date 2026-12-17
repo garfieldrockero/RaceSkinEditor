@@ -68,6 +68,14 @@ export const TOOLTIPS = {
     title: 'Mantener proporción',
     text: 'Mantener proporción al cambiar el tamaño (Mayús lo invierte al arrastrar)',
   },
+  flipX: {
+    title: 'Voltear horizontal',
+    text: 'Refleja la capa de izquierda a derecha sobre su propio centro.',
+  },
+  flipY: {
+    title: 'Voltear vertical',
+    text: 'Refleja la capa de arriba abajo sobre su propio centro.',
+  },
 };
 
 export const HINTS = {

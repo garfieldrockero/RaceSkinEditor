@@ -789,3 +789,53 @@ test('props: el candado ajusta ancho y alto en un solo gesto de deshacer', () =>
   if (stored === null) localStorage.removeItem('skins.aspect-lock');
   else localStorage.setItem('skins.aspect-lock', stored);
 });
+
+test('props: los botones de voltear marcan aria-pressed y parchean flipX y flipY', () => {
+  const body = mount(document.createElement('div'));
+  let current = {
+    id: 'l1', type: 'rect', name: 'Rect', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false,
+    props: { x: 10, y: 20, w: 100, h: 50, rotation: 0, color: '#ff0000', radius: 0 },
+  };
+  const patches = [];
+  let panel = null;
+  panel = createPropsPanel(body, {
+    getLayer: () => current,
+    getTarget: () => 'paint',
+    patch: (id, patch, gesture) => {
+      patches.push({ id, patch, gesture });
+      current = { ...current, props: { ...current.props, ...patch.props } };
+      panel.update(current);
+      return true;
+    },
+    fonts: ['system-ui'],
+    getPatterns: () => [],
+    patternName: (l) => l.name,
+    position: { place() {}, center() {} },
+  });
+  panel.update(current);
+  const horizontal = body.querySelector('button[aria-label="Voltear horizontal"]');
+  const vertical = body.querySelector('button[aria-label="Voltear vertical"]');
+  assert(horizontal && vertical);
+  assertEqual(horizontal.getAttribute('aria-pressed'), 'false');
+  assertEqual(vertical.getAttribute('aria-pressed'), 'false');
+  const tip = document.getElementById(horizontal.getAttribute('aria-describedby'));
+  assert(tip && tip.textContent.includes('Refleja'));
+
+  horizontal.click();
+  assertDeepEqual(patches.at(-1), { id: 'l1', patch: { props: { flipX: true } }, gesture: undefined });
+  assertEqual(horizontal.getAttribute('aria-pressed'), 'true');
+  assertEqual(vertical.getAttribute('aria-pressed'), 'false');
+
+  horizontal.click();
+  assertDeepEqual(patches.at(-1), { id: 'l1', patch: { props: { flipX: false } }, gesture: undefined });
+  assertEqual(horizontal.getAttribute('aria-pressed'), 'false');
+
+  vertical.click();
+  assertDeepEqual(patches.at(-1), { id: 'l1', patch: { props: { flipY: true } }, gesture: undefined });
+  assertEqual(vertical.getAttribute('aria-pressed'), 'true');
+
+  for (const button of [horizontal, vertical]) {
+    document.getElementById(button.getAttribute('aria-describedby'))?.closest('.tooltip')?.remove();
+  }
+  body.remove();
+});

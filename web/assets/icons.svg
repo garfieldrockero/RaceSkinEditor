@@ -57,4 +57,6 @@
   <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6 13.5h.01M18 13.5h.01M9 13.5h6"/></symbol>
   <symbol id="i-center-h" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M4 12h5M9 12L6.5 9.5M9 12l-2.5 2.5M20 12h-5M15 12l2.5-2.5M15 12l2.5 2.5"/></symbol>
   <symbol id="i-center-v" viewBox="0 0 24 24"><path d="M3 12h18" stroke-dasharray="2 2.5"/><path d="M12 4v5M12 9L9.5 6.5M12 9l2.5-2.5M12 20v-5M12 15l-2.5 2.5M12 15l2.5 2.5"/></symbol>
+  <symbol id="i-flip-h" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2.5"/><path d="M9 8L4 12l5 4M15 8l5 4-5 4"/></symbol>
+  <symbol id="i-flip-v" viewBox="0 0 24 24"><path d="M3 12h18" stroke-dasharray="2 2.5"/><path d="M8 9l4-5 4 5M8 15l4 5 4-5"/></symbol>
 </svg>

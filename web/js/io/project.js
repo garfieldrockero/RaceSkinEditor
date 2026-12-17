@@ -116,7 +116,12 @@ registerLayerType('image', (props, ctx) => {
   if (typeof props.asset !== 'string' || !ctx.assets.has(props.asset)) {
     fail('una capa de imagen apunta a un recurso que no existe en el proyecto.');
   }
-  return pickProps(props, ['asset', 'x', 'y', 'w', 'h', 'rotation']);
+  for (const key of ['flipX', 'flipY']) {
+    if (props[key] !== undefined && typeof props[key] !== 'boolean') {
+      fail(`«${key}» debe ser verdadero o falso.`);
+    }
+  }
+  return pickProps(props, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']);
 });
 
 function validateLayer(layer, where, ctx, seenIds) {

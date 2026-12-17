@@ -32,6 +32,9 @@ export const FONTS = Object.freeze([
 
 export const FONT_CSS = new Map(FONTS.map((f) => [f.id, f.css]));
 
+/** Tipos con caja propia que admiten volteo horizontal y vertical (props flipX y flipY). */
+export const FLIP_TYPES = new Set(['rect', 'ellipse', 'gradient', 'text', 'image']);
+
 export const LAYER_TYPE_NAMES = new Map([
   ['fill', 'Relleno'],
   ['rect', 'Rectángulo'],
@@ -69,6 +72,12 @@ function optionalNum(props, key, min, max) {
   if (props[key] !== undefined) num(props, key, min, max);
 }
 
+function optionalBool(props, key) {
+  if (props[key] !== undefined && typeof props[key] !== 'boolean') {
+    fail(`«${key}» debe ser verdadero o falso.`);
+  }
+}
+
 function color(v) {
   if (typeof v !== 'string' || !COLOR_RE.test(v)) fail('un color debe ser #rrggbb o #rrggbbaa.');
 }
@@ -99,7 +108,9 @@ const VALIDATORS = new Map([
     num(p, 'rotation');
     num(p, 'radius', 0);
     color(p.color);
-    return pickProps(p, ['x', 'y', 'w', 'h', 'rotation', 'color', 'radius']);
+    optionalBool(p, 'flipX');
+    optionalBool(p, 'flipY');
+    return pickProps(p, ['x', 'y', 'w', 'h', 'rotation', 'color', 'radius', 'flipX', 'flipY']);
   }],
   ['ellipse', (p) => {
     num(p, 'cx');
@@ -108,7 +119,9 @@ const VALIDATORS = new Map([
     num(p, 'ry', 0);
     num(p, 'rotation');
     color(p.color);
-    return pickProps(p, ['cx', 'cy', 'rx', 'ry', 'rotation', 'color']);
+    optionalBool(p, 'flipX');
+    optionalBool(p, 'flipY');
+    return pickProps(p, ['cx', 'cy', 'rx', 'ry', 'rotation', 'color', 'flipX', 'flipY']);
   }],
   ['stripes', (p) => {
     num(p, 'angle');
@@ -132,8 +145,10 @@ const VALIDATORS = new Map([
       num(stop, 'offset', 0, 1);
       color(stop.color);
     }
+    optionalBool(p, 'flipX');
+    optionalBool(p, 'flipY');
     return {
-      ...pickProps(p, ['x0', 'y0', 'x1', 'y1']),
+      ...pickProps(p, ['x0', 'y0', 'x1', 'y1', 'flipX', 'flipY']),
       stops: p.stops.map((stop) => ({ offset: stop.offset, color: stop.color })),
     };
   }],
@@ -149,7 +164,9 @@ const VALIDATORS = new Map([
     if (p.align !== 'left' && p.align !== 'center' && p.align !== 'right') {
       fail('la alineación debe ser left, center o right.');
     }
-    return pickProps(p, ['text', 'font', 'size', 'weight', 'x', 'y', 'rotation', 'color', 'align']);
+    optionalBool(p, 'flipX');
+    optionalBool(p, 'flipY');
+    return pickProps(p, ['text', 'font', 'size', 'weight', 'x', 'y', 'rotation', 'color', 'align', 'flipX', 'flipY']);
   }],
   ['image', (p, ctx) => {
     assetRef(p, ctx);
@@ -158,7 +175,9 @@ const VALIDATORS = new Map([
     optionalNum(p, 'w', 0);
     optionalNum(p, 'h', 0);
     optionalNum(p, 'rotation');
-    return pickProps(p, ['asset', 'x', 'y', 'w', 'h', 'rotation']);
+    optionalBool(p, 'flipX');
+    optionalBool(p, 'flipY');
+    return pickProps(p, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']);
   }],
   ['pattern', (p) => {
     if (!Number.isInteger(p.index) || p.index < 0 || p.index > 999) fail('número de patrón no válido.');
