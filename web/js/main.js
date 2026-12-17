@@ -37,6 +37,7 @@ import { createFinishActions } from './ui/finish-actions.js';
 import { FINISHES, finishIdFor } from './editor/finishes.js';
 import { layerBox } from './editor/hittest.js';
 import { centerPatch } from './editor/align.js';
+import { pieceAt, pieceCenter } from './editor/parts.js';
 import { createPlacement } from './ui/placement.js';
 import { createInsert, isTyping, halfTurn, turnPatch } from './ui/insert.js';
 import { createNumberDialog } from './ui/number-dialog.js';
@@ -123,6 +124,14 @@ let loadingDoc = false;
 const app = {
   ready: false, car: null, layers: 0, specLayers: 0, revision: 0, errors: [], warnings: [],
   verifyExport, specHasAlpha: false, autosaves: 0, coverage3d: null, coverageMs: null,
+  partsCount: 0,
+  pieceCenterAt: (x, y) => {
+    if (!template?.parts) return null;
+    const piece = pieceAt(template.parts, x, y);
+    if (!piece) return null;
+    const center = pieceCenter(piece);
+    return [center.x, center.y];
+  },
 };
 window.__app = app;
 
@@ -606,6 +615,7 @@ const transformTool = createTransformTool({
   measureText,
   getSize: () => car?.paintSize ?? 2048,
   getMirrorAxis: mirrorAxis,
+  getParts: () => template?.parts ?? null,
   redraw: () => view2d.requestDraw(),
 });
 
@@ -989,6 +999,7 @@ async function openCar(entry, incoming = null) {
     app.coverageMs = null;
     car = entry;
     template = nextTemplate;
+    app.partsCount = template.parts?.pieces.length ?? 0;
     const options = { size: entry.paintSize, getTemplateImage: template.get, mirrorAxis: mirrorAxis() };
     compositors = { paint: createCompositor(options), spec: createCompositor(options) };
     composed = { paint: null, spec: null };

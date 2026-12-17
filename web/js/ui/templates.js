@@ -1,11 +1,14 @@
-// Carga de la plantilla de un coche: manifest.json e imágenes, siempre desde rutas propias.
+// Carga de la plantilla de un coche: manifest.json, mirror.json (opcional), parts.json (opcional),
+// e imágenes, siempre desde rutas propias.
+
+import { parseParts } from '../editor/parts.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const FILE_RE = /^(patterns\/)?[a-z0-9_]+\.png$/;
 const PATTERN_RE = /^patterns\/([0-9]{3})\.png$/;
 
 // loadTemplate(key, { onImage(file), onError(file) })
-//   -> { patterns: [n], mirror: { c, score } | null, fileOf(name), get(file), ensure(file) }
+//   -> { patterns: [n], mirror: { c, score } | null, parts, fileOf(name), get(file), ensure(file) }
 // get() es síncrono (lo que pide el compositor): devuelve la imagen o null y, si falta, la carga.
 export async function loadTemplate(key, { onImage, onError }) {
   if (!KEY_RE.test(key)) throw new Error('Nombre de plantilla no válido.');
@@ -61,7 +64,18 @@ export async function loadTemplate(key, { onImage, onError }) {
     return typeof file === 'string' && FILE_RE.test(file) ? file : null;
   }
 
-  return { patterns, mirror: await loadMirror(base), fileOf, get, ensure };
+  return { patterns, mirror: await loadMirror(base), parts: await loadParts(base), fileOf, get, ensure };
+}
+
+// parts.json (tools/parts_map.py) es opcional: sin él no hay enganche a pieza.
+async function loadParts(base) {
+  try {
+    const response = await fetch(`${base}parts.json`);
+    if (!response.ok) return null;
+    return parseParts(await response.json());
+  } catch (_e) {
+    return null;
+  }
 }
 
 // mirror.json (tools/mirror_axis.py) es opcional: sin él no hay simetría.

@@ -4,6 +4,7 @@
 import { layerBox, containsPoint, hitTest, rotateVec } from '../editor/hittest.js';
 import { movePatch, scalePatch, rotatePatch } from '../editor/transform.js';
 import { snapLines, snapMove } from '../editor/snap.js';
+import { withPieceLines } from '../editor/parts.js';
 import { token } from './dom.js';
 
 // Medidas en píxeles CSS de la pantalla.
@@ -32,7 +33,7 @@ export function readoutText(kind, values) {
 //   api = {
 //     isReady(), getLayers() (de abajo arriba), getSelected(), getAssets(),
 //     select(id|null), patch(id, props, gesture) -> boolean, undo(), say(message), measureText(props),
-//     getSize(), getMirrorAxis(), redraw?(),
+//     getSize(), getMirrorAxis(), getParts() (parts.json o null), redraw?(),
 //   }
 //   tool: 'select' | 'pan'
 //   view = { toDoc(sx, sy) -> {x, y}, toScreen(x, y) -> {x, y}, scale() }
@@ -110,6 +111,7 @@ export function createTransformTool(api) {
 
   function moveGesture(layer, start, view) {
     const box = boxOf(layer);
+    const parts = api.getParts?.() ?? null;
     const others = api.getLayers()
       .filter((other) => other.visible && other.id !== layer.id)
       .map((other) => boxOf(other))
@@ -122,7 +124,8 @@ export function createTransformTool(api) {
         const previous = snapGuides;
         snapGuides = [];
         if (lines && !event?.altKey) {
-          const snapped = snapMove(box, dx, dy, lines, 6 / view.scale());
+          const live = parts ? withPieceLines(lines, parts, box.cx + dx, box.cy + dy) : lines;
+          const snapped = snapMove(box, dx, dy, live, 6 / view.scale());
           dx = snapped.dx;
           dy = snapped.dy;
           snapGuides = snapped.guides;
