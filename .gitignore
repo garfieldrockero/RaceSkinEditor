@@ -10,7 +10,7 @@ Thumbs.db
 *.mip
 *.tga
 web/models/
-web/templates/
+web/templates/*/parts.json
 out/
 
 # Todo lo de IA no se publica (como en IracingApp)

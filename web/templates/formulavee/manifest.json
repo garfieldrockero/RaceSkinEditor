@@ -1,0 +1,611 @@
+{
+  "version": 1,
+  "source": "142_template_FVEE.zip",
+  "width": 2048,
+  "height": 2048,
+  "files": {
+    "wire": "wire.png",
+    "mask": "mask.png",
+    "mandatory": "mandatory.png",
+    "decal": "decal.png",
+    "numbers": "numbers.png",
+    "sponsors": "sponsors.png",
+    "specBase": "spec_base.png",
+    "specAlpha": null,
+    "patterns": [
+      "patterns/001.png",
+      "patterns/002.png",
+      "patterns/003.png",
+      "patterns/004.png",
+      "patterns/005.png",
+      "patterns/006.png",
+      "patterns/007.png",
+      "patterns/008.png",
+      "patterns/009.png",
+      "patterns/010.png",
+      "patterns/011.png",
+      "patterns/012.png",
+      "patterns/013.png",
+      "patterns/014.png",
+      "patterns/015.png",
+      "patterns/016.png",
+      "patterns/017.png",
+      "patterns/018.png",
+      "patterns/019.png",
+      "patterns/020.png",
+      "patterns/021.png",
+      "patterns/022.png",
+      "patterns/023.png"
+    ]
+  },
+  "layers": [
+    {
+      "name": "Parts",
+      "path": [
+        "Custom Spec Map",
+        "Red Channel Metallic"
+      ],
+      "visible": true,
+      "bounds": [
+        8,
+        6,
+        1843,
+        714
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Base Paint",
+      "path": [
+        "Custom Spec Map",
+        "Red Channel Metallic"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Parts",
+      "path": [
+        "Custom Spec Map",
+        "Green Channel Roughness"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        1852,
+        730
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Base Paint",
+      "path": [
+        "Custom Spec Map",
+        "Green Channel Roughness"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Base Paint",
+      "path": [
+        "Custom Spec Map",
+        "Blue Channel Clearcoat"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Wire",
+      "path": [
+        "Turn Off Before Exporting TGA"
+      ],
+      "visible": false,
+      "bounds": [
+        3,
+        6,
+        2035,
+        2032
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Mask",
+      "path": [
+        "Turn Off Before Exporting TGA"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Sponsor Blocks",
+      "path": [
+        "Turn Off Before Exporting TGA"
+      ],
+      "visible": false,
+      "bounds": [
+        934,
+        515,
+        1964,
+        1658
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Number Blocks",
+      "path": [
+        "Turn Off Before Exporting TGA"
+      ],
+      "visible": false,
+      "bounds": [
+        941,
+        733,
+        1957,
+        1889
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Car_Mandatory",
+      "path": [
+        "Turn Off Before Exporting TGA"
+      ],
+      "visible": true,
+      "bounds": [
+        1,
+        1,
+        1843,
+        722
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Car_decal",
+      "path": [
+        "Body Paint"
+      ],
+      "visible": true,
+      "bounds": [
+        1071,
+        0,
+        1852,
+        1925
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "Pitbox",
+      "path": [
+        "Body Paint"
+      ],
+      "visible": true,
+      "bounds": [
+        2030,
+        0,
+        2046,
+        16
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_001.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_002.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_003.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_004.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_005.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_006.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_007.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_008.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_009.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_010.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_011.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_012.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_013.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_014.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_015.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_016.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_017.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_018.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_019.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_020.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_021.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_022.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "car_pattern_023.tga",
+      "path": [
+        "Body Paint",
+        "Car Patterns"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    },
+    {
+      "name": "body base",
+      "path": [
+        "Body Paint"
+      ],
+      "visible": true,
+      "bounds": [
+        0,
+        0,
+        2048,
+        2048
+      ],
+      "blend": "norm",
+      "opacity": 255
+    }
+  ]
+}
