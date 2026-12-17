@@ -261,3 +261,38 @@
 }
 .finish-advanced[open] > summary { color: var(--text); }
 .finish-advanced-body { display: grid; gap: var(--sp-2); padding-block-start: var(--sp-1); }
+
+/* Selector de fuente: cada nombre con su tipografía. Usa el select personalizable (base-select) donde
+   existe y cae al selector nativo en el resto; nunca estilos en línea. */
+.select-font,
+.select-font::picker(select) {
+  appearance: base-select;
+}
+.select-font::picker(select) {
+  margin-block-start: var(--sp-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+}
+.select-font option {
+  min-block-size: var(--hit);
+  padding-inline: var(--sp-2);
+  background: var(--surface-raised);
+  color: var(--text);
+}
+.select-font option:hover,
+.select-font option:focus-visible { background: var(--surface-hover); }
+.select-font option:checked { color: var(--accent); }
+.select-font option[data-font="Orbitron"] { font-family: "Orbitron", sans-serif; }
+.select-font option[data-font="Russo One"] { font-family: "Russo One", sans-serif; }
+.select-font option[data-font="Bebas Neue"] { font-family: "Bebas Neue", sans-serif; }
+.select-font option[data-font="Teko"] { font-family: "Teko", sans-serif; }
+.select-font option[data-font="Rajdhani"] { font-family: "Rajdhani", sans-serif; }
+.select-font option[data-font="Exo 2"] { font-family: "Exo 2", sans-serif; }
+.select-font option[data-font="Racing Sans One"] { font-family: "Racing Sans One", sans-serif; }
+.select-font option[data-font="Black Ops One"] { font-family: "Black Ops One", sans-serif; }
+.select-font option[data-font="Saira Stencil One"] { font-family: "Saira Stencil One", sans-serif; }
+.select-font option[data-font="Anton"] { font-family: "Anton", sans-serif; }
+.select-font option[data-font="Bungee"] { font-family: "Bungee", sans-serif; }

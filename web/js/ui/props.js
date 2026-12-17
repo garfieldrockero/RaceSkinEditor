@@ -260,6 +260,14 @@ export function createPropsPanel(body, api) {
     return row(label, select);
   }
 
+  // Cada opción lleva su familia en data-font para que el CSS la muestre con su propia tipografía.
+  function fontField() {
+    const select = h('select', { class: 'select select-font' },
+      ...api.fonts.map((id) => h('option', { value: id, text: id, 'data-font': id })));
+    bind(select, (l) => l.props.font, parseText, propPatch('font'));
+    return row('Fuente', select);
+  }
+
   // El campo de color no tiene alfa: el sufijo «aa» del color guardado se conserva.
   function colorRow(label, read, toPatch) {
     let gesture = null;
@@ -509,7 +517,7 @@ export function createPropsPanel(body, api) {
       bind(text, (l) => l.props.text, parseText, propPatch('text'));
       return [
         row('Texto', text),
-        selectField('Fuente', api.fonts.map((id) => [id, id]), (l) => l.props.font, parseText, propPatch('font')),
+        fontField(),
         selectField('Grosor', WEIGHT_OPTIONS, (l) => l.props.weight, (c) => Number(c.value), propPatch('weight')),
         selectField('Alineación', ALIGN_OPTIONS, (l) => l.props.align, parseText, propPatch('align')),
         propRange('Tamaño', 'size', 8, 1024, 'px'),

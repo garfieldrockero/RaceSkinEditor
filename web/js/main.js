@@ -3,6 +3,7 @@
 import { createStore, createEmptyDoc, nextLayerId, canAddLayer, LAYER_LIMIT_MESSAGE } from './editor/store.js';
 import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile, swatchOf } from './editor/layers.js';
 import { createCompositor } from './editor/compositor.js';
+import { ensureDocFonts, requestTextFont } from './editor/fonts.js';
 import { splitDecalDoc } from './editor/decal.js';
 import { createRenderLoop } from './editor/scheduler.js';
 import { createTextMeasurer } from './editor/hittest.js';
@@ -126,6 +127,7 @@ let loadToken = 0;
 let modelLoadToken = 0;
 let assetCount = 0;
 let composed = { paint: null, spec: null };
+const watchedFonts = new WeakSet(); // promesas de carga de fuente ya pendientes de recomponer
 let toolId = 'select';
 const guideState = new Map([['wire', true]]);
 let guideAlpha = GUIDE_ALPHA;
@@ -598,12 +600,32 @@ function renderGuideButtons() {
 
 // ---------- Composición ----------
 
+// Pide cargar las fuentes web de los textos visibles y, al terminar alguna, vuelve a componer.
+function requestTextFonts(doc) {
+  for (const list of [doc?.layers, doc?.spec?.layers]) {
+    if (!Array.isArray(list)) continue;
+    for (const layer of list) {
+      if (!layer || !layer.visible || layer.type !== 'text') continue;
+      const promise = requestTextFont(layer.props?.font, layer.props?.weight);
+      if (!promise || watchedFonts.has(promise)) continue;
+      watchedFonts.add(promise);
+      promise.then(() => {
+        composed = { paint: null, spec: null };
+        renderLoop.request();
+        view2d.requestDraw();
+        if (app.ready) renderPanels();
+      });
+    }
+  }
+}
+
 // Redibuja los mapas cuyas capas hayan cambiado y avisa al visor.
 function compose() {
   if (!store || !compositors) return;
   const current = store.getState();
   // Con un trazo a medias se compone lo pintado hasta ahora, sin tocar el documento.
   const state = paintTool.preview(current) ?? current;
+  requestTextFonts(state.doc);
   const lists = { paint: state.doc.layers, spec: state.doc.spec.layers };
   for (const target of ['paint', 'spec']) {
     if (composed[target] === lists[target]) continue;
@@ -1293,7 +1315,10 @@ async function canvasImage(target, { state = store.getState(), compositor = comp
   const files = layers.filter((layer) => layer.visible && layer.type === 'pattern')
     .map((layer) => patternFile(layer.props.index));
   if (target === 'spec') files.push(SPEC_BASE_FILE);
-  await Promise.all(files.map((file) => template.ensure(file)));
+  await Promise.all([
+    ensureDocFonts(state.doc),
+    ...files.map((file) => template.ensure(file)),
+  ]);
   if (composeFirst) compose();
   const warnings = compositor.render(state, target);
   if (warnings.length) throw new Error(`hay una capa que no se puede dibujar. ${warnings[0].message}`);

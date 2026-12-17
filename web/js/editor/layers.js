@@ -88,8 +88,27 @@ export function normalizeTextSticker(props) {
   };
 }
 
-/** Fuentes del sistema admitidas en capas de texto. `id` es lo que se guarda en props.font. */
+// Familias libres de carreras servidas desde web/fonts/ (ver css/fonts.css y fonts/VENDOR.md).
+const WEB_FONTS = [
+  ['Orbitron', '"Orbitron", sans-serif'],
+  ['Russo One', '"Russo One", sans-serif'],
+  ['Bebas Neue', '"Bebas Neue", sans-serif'],
+  ['Teko', '"Teko", sans-serif'],
+  ['Rajdhani', '"Rajdhani", sans-serif'],
+  ['Exo 2', '"Exo 2", sans-serif'],
+  ['Racing Sans One', '"Racing Sans One", sans-serif'],
+  ['Black Ops One', '"Black Ops One", sans-serif'],
+  ['Saira Stencil One', '"Saira Stencil One", sans-serif'],
+  ['Anton', '"Anton", sans-serif'],
+  ['Bungee', '"Bungee", sans-serif'],
+];
+
+/** Ids de las familias web (las que tienen @font-face en css/fonts.css). */
+export const WEB_FONT_IDS = Object.freeze(WEB_FONTS.map(([id]) => id));
+
+/** Fuentes admitidas en capas de texto. `id` es lo que se guarda en props.font. */
 export const FONTS = Object.freeze([
+  ...WEB_FONTS,
   ['system-ui', 'system-ui, sans-serif'],
   ['sans-serif', 'sans-serif'],
   ['serif', 'serif'],

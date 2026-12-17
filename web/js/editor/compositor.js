@@ -12,6 +12,7 @@
 // puro de todo el contenido, sin ese giro extra: simétrico como en un espejo.
 
 import { BLEND_MODES, normalizeTint } from '../io/project.js';
+import { fontRevision } from './fonts.js';
 import { FONT_CSS, SPEC_BASE_FILE, normalizeTextSticker, patternFile, validateLayerProps } from './layers.js';
 import { hasStickerEffects, stickerBounds } from './sticker.js';
 
@@ -84,6 +85,7 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
   // Composición de las primeras capas, las que no cambiaron entre los dos últimos renders.
   let below = null; // { canvas, parts, warnings }
   let lastParts = [];
+  let lastFontRevision = -1;
 
   function templateImage(file) {
     const image = getTemplateImage?.(file);
@@ -489,6 +491,15 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
   function render(state, target = state?.target) {
     const warnings = [];
     const warn = (id, error) => warnings.push({ id, message: error?.message ?? String(error) });
+    // Una fuente que acaba de cargar cambia el texto dibujado: se tiran las cachés que dependen de él.
+    const fontsNow = fontRevision();
+    if (fontsNow !== lastFontRevision) {
+      lastFontRevision = fontsNow;
+      below = null;
+      lastParts = [];
+      stickerCache.length = 0;
+      stickerPixels = 0;
+    }
     const doc = state?.doc;
     const layers = target === 'spec' ? doc?.spec?.layers : doc?.layers;
     const visible = Array.isArray(layers) ? layers.filter((layer) => layer?.visible) : [];
