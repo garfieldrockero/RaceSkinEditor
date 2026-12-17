@@ -3,6 +3,7 @@
 import { createStore, createEmptyDoc, nextLayerId, canAddLayer, LAYER_LIMIT_MESSAGE } from './editor/store.js';
 import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile, swatchOf } from './editor/layers.js';
 import { createCompositor } from './editor/compositor.js';
+import { splitDecalDoc } from './editor/decal.js';
 import { createRenderLoop } from './editor/scheduler.js';
 import { createTextMeasurer } from './editor/hittest.js';
 import { createViewer } from './viewer/viewer.js';
@@ -63,6 +64,7 @@ const DEFAULT_NAME = 'Diseño sin título';
 const OLD_DEFAULT_NAME = 'Livery sin título'; // nombre por defecto de versiones anteriores, ya recordado
 const MAX_TGA_BYTES = 4096 * 4096 * 4 + 1024;
 const MAX_PROJECT_BYTES = 260 * 1024 * 1024; // algo más que el total que admite unpackProject
+const NO_DECAL_MESSAGE = 'No hay logos ni textos para la capa decal';
 const GUIDE_ALPHA = 35; // %, opacidad de las guías si no se ha elegido otra
 const MODE_KEYS = { 1: '3d', 2: '2d', 3: 'split' };
 
@@ -1065,7 +1067,7 @@ async function openCar(entry, incoming = null) {
     designTab.update(store.getState().doc);
     tabs.show(incoming || recovered || PAINT_TOOLS.has(toolId) ? 'layers' : 'design');
     setText(document, 'car-name', entry.name);
-    exportForm.reset(recall(`ownNumber.${entry.key}`) === '1', paintPath(entry));
+    exportForm.reset(recall(`ownNumber.${entry.key}`) === '1', paintPath(entry), recall(`decal.${entry.key}`) === '1');
     renderStatus(statusbar, { size: { w: entry.paintSize, h: entry.paintSize } });
     remember('car', entry.key);
     app.car = entry.key;
@@ -1285,25 +1287,26 @@ async function onModelCancel() {
 // ---------- Exportación ----------
 
 // Espera a las imágenes de la plantilla que usa el mapa: nunca se exporta con una capa de menos.
-async function canvasImage(target) {
-  const state = store.getState();
+// Con un estado filtrado y otro compositor (el decal) no se toca el lienzo del visor.
+async function canvasImage(target, { state = store.getState(), compositor = compositors[target], composeFirst = true } = {}) {
   const layers = target === 'spec' ? state.doc.spec.layers : state.doc.layers;
   const files = layers.filter((layer) => layer.visible && layer.type === 'pattern')
     .map((layer) => patternFile(layer.props.index));
   if (target === 'spec') files.push(SPEC_BASE_FILE);
   await Promise.all(files.map((file) => template.ensure(file)));
-  compose();
-  const warnings = compositors[target].render(store.getState(), target);
+  if (composeFirst) compose();
+  const warnings = compositor.render(state, target);
   if (warnings.length) throw new Error(`hay una capa que no se puede dibujar. ${warnings[0].message}`);
-  return compositors[target].canvas.getContext('2d').getImageData(0, 0, car.paintSize, car.paintSize);
+  return compositor.canvas.getContext('2d').getImageData(0, 0, car.paintSize, car.paintSize);
 }
 
 // El alfa del spec no pasa por el canvas (perdería el color donde es 0): sale de spec_alpha.png.
-async function exportImage(target) {
+// El decal siempre sale con alfa: es lo que hace que se vea la pintura debajo.
+async function exportImage(target, options = {}) {
   const alphaFile = target === 'spec' ? template.fileOf('specAlpha') : null;
   const alphaImage = alphaFile ? await template.ensure(alphaFile) : null;
   const size = car.paintSize;
-  const image = await canvasImage(target);
+  const image = await canvasImage(target, options);
   if (alphaImage) {
     const scratch = document.createElement('canvas');
     scratch.width = size;
@@ -1313,11 +1316,11 @@ async function exportImage(target) {
     const gray = ctx.getImageData(0, 0, size, size).data;
     for (let i = 3; i < image.data.length; i += 4) image.data[i] = gray[i - 3];
   }
-  return { image, alpha: Boolean(alphaImage) };
+  return { image, alpha: Boolean(alphaImage) || target === 'decal' };
 }
 
-async function tgaBytes(target) {
-  const { image, alpha } = await exportImage(target);
+async function tgaBytes(target, options) {
+  const { image, alpha } = await exportImage(target, options);
   return encodeTGA(image, { alpha });
 }
 
@@ -1340,16 +1343,42 @@ function paintPath(entry) {
 }
 
 async function exportFiles(names) {
-  return [
-    { name: names.paint, bytes: await tgaBytes('paint'), mime: 'image/x-tga' },
+  const state = store.getState();
+  const needsDecal = Boolean(names.decal) && splitDecalDoc(state.doc).hasDecal;
+  if (!needsDecal) {
+    return [
+      { name: names.paint, bytes: await tgaBytes('paint'), mime: 'image/x-tga' },
+      { name: names.spec, bytes: await tgaBytes('spec'), mime: 'image/x-tga' },
+    ];
+  }
+  const split = splitDecalDoc(state.doc);
+  const scratch = createCompositor({ size: car.paintSize, getTemplateImage: template.get, mirrorAxis: mirrorAxis() });
+  const files = [
+    {
+      name: names.paint,
+      bytes: await tgaBytes('paint', {
+        state: { ...state, doc: split.paintDoc }, compositor: scratch, composeFirst: false,
+      }),
+      mime: 'image/x-tga',
+    },
     { name: names.spec, bytes: await tgaBytes('spec'), mime: 'image/x-tga' },
+    {
+      name: names.decal,
+      bytes: await tgaBytes('decal', {
+        state: { ...state, doc: split.decalDoc }, compositor: scratch, composeFirst: false,
+      }),
+      mime: 'image/x-tga',
+    },
   ];
+  return files;
 }
 
 // Sin ningún await antes de saveFiles: el selector de carpeta necesita la activación del clic.
-async function onExport(kind, customerId, ownNumber) {
+async function onExport(kind, customerId, ownNumber, decal = false) {
   if (!app.ready) throw new Error('el coche todavía se está cargando.');
-  const names = exportNames(customerId, { ownNumber });
+  const names = exportNames(customerId, { ownNumber, decal });
+  const hasDecal = Boolean(decal) && splitDecalDoc(store.getState().doc).hasDecal;
+  const emitted = hasDecal ? [names.paint, names.spec, names.decal] : [names.paint, names.spec];
   const path = paintPath(car);
   // Con ruta conocida no se repite en la frase: está en el cuadro de debajo.
   const where = path ? 'la carpeta de abajo' : 'la carpeta de tu coche, dentro de Documentos\\iRacing\\paint\\';
@@ -1360,7 +1389,7 @@ async function onExport(kind, customerId, ownNumber) {
     const name = `skin_${car.key}_${customerId}.zip`;
     const entries = (await exportFiles(names)).map((file) => ({ name: file.name, data: file.bytes }));
     saved = await saveBytes(name, encodeZip(entries), 'application/zip');
-    message = `ZIP guardado: ${name}. Para probarlo, copia sus 2 ficheros a ${where} y pulsa Ctrl+R en el simulador.`;
+    message = `ZIP guardado: ${name}. Para probarlo, copia sus ${emitted.length} ficheros a ${where} y pulsa Ctrl+R en el simulador.`;
   } else {
     const result = await saveFiles(() => exportFiles(names), {
       confirmOverwrite: (existing) => confirmDialog(confirmBox, {
@@ -1372,14 +1401,22 @@ async function onExport(kind, customerId, ownNumber) {
     saved = result.saved;
     message = result.how === 'directory'
       ? `Guardados en la carpeta elegida. Comprueba que es ${where} y pulsa Ctrl+R en el simulador.`
-      : `Copia estos 2 ficheros a ${where} y pulsa Ctrl+R en el simulador.`;
+      : `Copia estos ${emitted.length} ficheros a ${where} y pulsa Ctrl+R en el simulador.`;
   }
   if (!saved) {
     say('Exportación cancelada');
     return { message: 'Exportación cancelada', path: null };
   }
+  const missingDecal = Boolean(decal) && !hasDecal;
+  if (missingDecal) {
+    alerts.push(NO_DECAL_MESSAGE);
+    message = `${message} ${NO_DECAL_MESSAGE}.`;
+  }
   tour.notify('export');
-  say(kind === 'zip' ? 'Exportado el ZIP' : `Exportado: ${names.paint} y ${names.spec}`);
+  const listed = emitted.length === 2
+    ? `${emitted[0]} y ${emitted[1]}`
+    : `${emitted.slice(0, -1).join(', ')} y ${emitted[emitted.length - 1]}`;
+  say(kind === 'zip' ? 'Exportado el ZIP' : `Exportado: ${listed}`);
   return { message, path };
 }
 
@@ -1590,6 +1627,9 @@ function bindUi() {
     onExport,
     onOwnNumber: (on) => {
       if (car) remember(`ownNumber.${car.key}`, on ? '1' : '0');
+    },
+    onDecal: (on) => {
+      if (car) remember(`decal.${car.key}`, on ? '1' : '0');
     },
   });
   const syncExportNeedId = () => {

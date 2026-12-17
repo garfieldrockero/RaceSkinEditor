@@ -210,11 +210,16 @@
       <label class="check"><input id="export-own-number" type="checkbox" aria-describedby="export-own-number-hint"><span>Mi skin ya lleva número</span></label>
       <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, el simulador pone el suyo. Si dudas, déjala sin marcar.</p>
     </div>
+    <div class="field">
+      <label class="check"><input id="export-decal" type="checkbox"><span>Separar logos y textos en una capa decal (Trading Paints)</span></label>
+      <p id="export-decal-hint" class="hint">Opcional: se descarga un tercer fichero con los logos, textos y el dorsal.</p>
+    </div>
     <dl class="file-list">
       <dt>Pintura</dt><dd data-field="export-paint">car_123456.tga</dd>
       <dt>Acabado</dt><dd data-field="export-spec">car_spec_123456.tga</dd>
+      <dt data-field="export-decal-label" hidden>Decal</dt><dd data-field="export-decal" hidden>decal_123456.tga</dd>
     </dl>
-    <p class="hint">El ZIP lleva los mismos dos ficheros, para subirlos a Trading Paints.</p>
+    <p class="hint">El ZIP lleva los mismos ficheros, para subirlos a Trading Paints.</p>
     <ol class="hint steps">
       <li>Descarga la pintura y el acabado.</li>
       <li data-field="export-step-copy">Cópialos a esta carpeta de tu PC:</li>

@@ -1,5 +1,7 @@
 import { h } from './dom.js';
 import { exportNames } from '../io/files.js';
+import { attachTooltip } from './tooltips.js';
+import { TOOLTIPS } from './help-texts.js';
 
 export function fillCarList(container, cars, currentKey) {
   container.replaceChildren(
@@ -26,16 +28,20 @@ export function bindDialogs(root) {
   }
 }
 
-// bindExport(dialog, { initialId, onExport(kind, id, ownNumber), onOwnNumber(checked) })
+// bindExport(dialog, { initialId, onExport(kind, id, ownNumber, decal), onOwnNumber(checked),
+// onDecal(checked) })
 //   kind: 'tga' | 'zip'. onExport -> Promise<{ message, path: string|null }>; se llama sin esperas previas
 //   porque el selector de carpeta necesita la activación del clic.
-//   -> { reset(ownNumber, path) }  (al abrir un coche; path es la carpeta de iRacing o null)
-export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
+//   -> { reset(ownNumber, path, decal) }  (al abrir un coche; path es la carpeta de iRacing o null)
+export function bindExport(dialog, { initialId, onExport, onOwnNumber, onDecal }) {
   const input = dialog.querySelector('#export-customer');
   const own = dialog.querySelector('#export-own-number');
+  const decal = dialog.querySelector('#export-decal');
   const error = dialog.querySelector('#export-customer-error');
   const paintOut = dialog.querySelector('[data-field="export-paint"]');
   const specOut = dialog.querySelector('[data-field="export-spec"]');
+  const decalOut = dialog.querySelector('[data-field="export-decal"]');
+  const decalLabel = dialog.querySelector('[data-field="export-decal-label"]');
   const status = dialog.querySelector('[data-field="export-status"]');
   const pathBox = dialog.querySelector('[data-field="export-path-box"]');
   const pathOut = dialog.querySelector('[data-field="export-path"]');
@@ -45,6 +51,8 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
   let busy = false;
   let carPath = null;
 
+  if (decal) attachTooltip(decal, TOOLTIPS.exportDecal, { sides: ['top', 'bottom'] });
+
   const sync = () => {
     const value = input.value;
     const valid = /^[0-9]{1,9}$/.test(value);
@@ -53,11 +61,22 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
     else input.removeAttribute('aria-invalid');
     error.hidden = !wrong;
     const ownNumber = own.checked;
+    const withDecal = Boolean(decal?.checked);
     const names = valid
-      ? exportNames(value, { ownNumber })
-      : { paint: `${ownNumber ? 'car_num' : 'car'}_<tu ID>.tga`, spec: 'car_spec_<tu ID>.tga' };
+      ? exportNames(value, { ownNumber, decal: withDecal })
+      : {
+        paint: `${ownNumber ? 'car_num' : 'car'}_<tu ID>.tga`,
+        spec: 'car_spec_<tu ID>.tga',
+        ...(withDecal ? { decal: 'decal_<tu ID>.tga' } : {}),
+      };
     paintOut.textContent = names.paint;
     specOut.textContent = names.spec;
+    const showDecal = Boolean(names.decal);
+    if (decalOut) {
+      decalOut.textContent = names.decal ?? '';
+      decalOut.hidden = !showDecal;
+    }
+    if (decalLabel) decalLabel.hidden = !showDecal;
     for (const btn of buttons) btn.disabled = busy || !valid;
   };
 
@@ -84,6 +103,11 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
     clearResult();
     sync();
   });
+  decal?.addEventListener('change', () => {
+    onDecal?.(decal.checked);
+    clearResult();
+    sync();
+  });
   sync();
 
   copy.addEventListener('click', async () => {
@@ -102,7 +126,7 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
       status.textContent = 'Exportando…';
       sync();
       try {
-        const result = await onExport(btn.dataset.exportAction, input.value, own.checked);
+        const result = await onExport(btn.dataset.exportAction, input.value, own.checked, Boolean(decal?.checked));
         status.textContent = result.message;
         showPath(result.path ?? carPath);
       } catch (e) {
@@ -115,8 +139,9 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
   }
 
   return {
-    reset(ownNumber, path) {
+    reset(ownNumber, path, decalEnabled = false) {
       own.checked = Boolean(ownNumber);
+      if (decal) decal.checked = Boolean(decalEnabled);
       carPath = path ?? null;
       clearResult();
       showPath(carPath);

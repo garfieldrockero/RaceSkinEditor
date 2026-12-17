@@ -53,6 +53,10 @@ export const TOOLTIPS = {
   save: { title: 'Guardar proyecto', key: 'Ctrl+S', text: 'Guarda el diseño en un fichero para seguir otro día.' },
   help: { title: 'Ayuda', text: 'Tutorial y atajos de teclado.' },
   export: { title: 'Exportar', text: 'Crea los ficheros para el simulador o Trading Paints.' },
+  exportDecal: {
+    title: 'Capa decal (Trading Paints)',
+    text: 'Para Trading Paints: los logos, textos y el dorsal salen en un fichero aparte (decal) y la pintura sale sin ellos. Súbelo en "Decal layer".',
+  },
   templateDownload: {
     title: 'Descargar plantilla',
     text: 'ZIP con la plantilla para dibujar, las zonas pintables, un ejemplo de colores y las instrucciones.',

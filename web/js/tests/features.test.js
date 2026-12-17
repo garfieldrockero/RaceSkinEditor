@@ -15,6 +15,7 @@ import { readImage, tgaCanvas } from '../ui/image-import.js';
 import { decodeTGA, encodeTGA } from '../io/tga.js';
 import { crc32 } from '../io/zip.js';
 import { createCompositor } from '../editor/compositor.js';
+import { splitDecalDoc } from '../editor/decal.js';
 import { createFinishActions } from '../ui/finish-actions.js';
 import { createStore, createEmptyDoc } from '../editor/store.js';
 
@@ -232,6 +233,74 @@ test('image-import: un TGA de 32 bits conserva el RGB en el acabado y como base'
 test('files: con dorsal propio la pintura es car_num_', () => {
   assertDeepEqual(exportNames('123', { ownNumber: true }), { paint: 'car_num_123.tga', spec: 'car_spec_123.tga' });
   assertDeepEqual(exportNames('123', { ownNumber: false }), { paint: 'car_123.tga', spec: 'car_spec_123.tga' });
+  assertDeepEqual(exportNames('123', { ownNumber: true, decal: true }), {
+    paint: 'car_num_123.tga', spec: 'car_spec_123.tga', decal: 'decal_123.tga',
+  });
+});
+
+// ---------------------------------------------------------------- capa decal
+
+test('decal: el relleno no se cuela, el texto va al decal con alfa 0 de fondo y TGA de 32 bits', () => {
+  const size = 64;
+  const fillLayer = {
+    id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, mirrorMode: 'legible', props: { color: '#c00000' },
+  };
+  const textLayer = {
+    id: 'l2', type: 'text', name: 'Texto', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, mirrorMode: 'legible',
+    props: {
+      text: 'HOLA', font: 'sans-serif', size: 28, weight: 700, x: 32, y: 32, rotation: 0,
+      color: '#ffffff', align: 'center',
+    },
+  };
+  const hiddenImage = {
+    id: 'l3', type: 'image', name: 'Logo oculta', visible: false, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, mirrorMode: 'legible',
+    props: { asset: 'a1', x: 0, y: 0, w: 8, h: 8, rotation: 0, tint: null },
+  };
+  const doc = { ...createEmptyDoc('mx52016', size), layers: [fillLayer, textLayer, hiddenImage] };
+  const split = splitDecalDoc(doc);
+  assertEqual(split.hasDecal, true);
+  assertEqual(split.decalDoc.layers.length, 1);
+  assertEqual(split.decalDoc.layers[0].id, 'l2');
+  assertEqual(split.paintDoc.layers.length, 2);
+  assert(!split.paintDoc.layers.some((layer) => layer.id === 'l2'), 'el texto sale de la pintura');
+
+  const hiddenOnly = splitDecalDoc({ ...doc, layers: [fillLayer, hiddenImage] });
+  assertEqual(hiddenOnly.hasDecal, false);
+  assertEqual(hiddenOnly.decalDoc.layers.length, 0);
+
+  const read = (compositor) => compositor.canvas.getContext('2d').getImageData(0, 0, size, size).data;
+
+  const paintCompositor = createCompositor({ size, getTemplateImage: () => null });
+  assertEqual(paintCompositor.render({ doc: split.paintDoc }, 'paint').length, 0);
+  const paint = read(paintCompositor);
+  let leakedText = 0;
+  for (let i = 1; i < paint.length; i += 4) if (paint[i] > 0) leakedText++;
+  assertEqual(leakedText, 0, 'la pintura no debe tener el texto blanco encima del relleno rojo');
+
+  // El documento completo sí dibuja el texto: la prueba de arriba es significativa.
+  const fullCompositor = createCompositor({ size, getTemplateImage: () => null });
+  assertEqual(fullCompositor.render({ doc }, 'paint').length, 0);
+  const full = read(fullCompositor);
+  let textPixels = 0;
+  for (let i = 1; i < full.length; i += 4) if (full[i] > 200) textPixels++;
+  assert(textPixels > 0, 'el texto debe dibujarse en el documento completo');
+
+  const decalCompositor = createCompositor({ size, getTemplateImage: () => null });
+  assertEqual(decalCompositor.render({ doc: split.decalDoc }, 'paint').length, 0);
+  const decal = read(decalCompositor);
+  assertEqual(decal[3], 0, 'el fondo del decal debe quedar con alfa 0');
+  let covered = 0;
+  for (let i = 3; i < decal.length; i += 4) if (decal[i] > 0) covered++;
+  assert(covered > 0, 'el texto debe aparecer en el decal');
+
+  const bytes = encodeTGA({ width: size, height: size, data: decal }, { alpha: true });
+  assertEqual(bytes[16], 32, 'el TGA del decal debe ser de 32 bits');
+  const back = decodeTGA(bytes);
+  assertDeepEqual(back.data, decal, 'el alfa del decal debe conservarse al releerlo');
+  assertEqual(back.data[3], 0);
 });
 
 function fakeDirectory(existing = []) {
