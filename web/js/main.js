@@ -41,6 +41,9 @@ import { createPlacement } from './ui/placement.js';
 import { createInsert, isTyping, halfTurn, turnPatch } from './ui/insert.js';
 import { createNumberDialog } from './ui/number-dialog.js';
 import { bindOrbitKeys } from './ui/viewport.js';
+import { attachTooltip, createHelpTip } from './ui/tooltips.js';
+import { createHintLine, hintFor } from './ui/hint-line.js';
+import { TOOLTIPS, HELP } from './ui/help-texts.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
@@ -117,15 +120,30 @@ const app = {
 };
 window.__app = app;
 
+const hintLine = createHintLine(statusbar);
+let placingHint = null; // texto del modo colocación, o null
+let symmetryTip = null;
+
 function say(message) {
   renderStatus(statusbar, { message });
+  hintLine.flash();
 }
 
 function fail(message, action) {
   app.errors.push(message);
   alerts.push(message, action);
   renderStatus(statusbar, { message, error: true });
+  hintLine.flash({ error: true });
 }
+
+const currentHint = () => hintFor({
+  tool: toolId,
+  target: store ? store.getState().target : 'paint',
+  layer: selectedLayer(),
+  placing: placingHint,
+});
+
+const updateHint = () => hintLine.set(currentHint());
 
 function remember(key, value) {
   try {
@@ -369,10 +387,16 @@ const brushing = () => toolId === 'brush' || toolId === 'eraser';
 function renderSymmetry() {
   const axis = mirrorAxis() !== null;
   const layer = selectedLayer();
+  const disabled = !axis || (!brushing() && (!layer || layer.locked));
   setSymmetry(toolbar, {
     pressed: axis && (brushing() ? paintTool.options.mirror : Boolean(layer?.mirror)),
-    disabled: !axis || (!brushing() && (!layer || layer.locked)),
+    disabled,
   });
+  const info = disabled ? TOOLTIPS.symmetryOff : TOOLTIPS.symmetry;
+  if (symmetryTip && symmetryTip.info !== info) {
+    symmetryTip.info = info;
+    symmetryTip.tip.update(info);
+  }
 }
 
 function toggleSymmetry() {
@@ -509,6 +533,7 @@ function renderPanels() {
   app.layers = state.doc.layers.length;
   app.specLayers = state.doc.spec.layers.length;
   app.revision = state.revision;
+  updateHint();
 }
 
 function renderGuideButtons() {
@@ -562,14 +587,6 @@ const transformTool = createTransformTool({
   measureText,
 });
 
-const TOOL_HINTS = {
-  select: 'Seleccionar: clic en una capa; arrastra para moverla, o usa las asas para escalar y girar.',
-  pan: 'Mover la vista: arrastra para desplazar la plantilla.',
-  brush: 'Pincel: pinta en la plantilla o sobre el coche. Fuera del coche, arrastrar gira la cámara.',
-  eraser: 'Borrador: borra en la capa de pintura a mano seleccionada, en la plantilla o sobre el coche.',
-  eyedropper: 'Cuentagotas: clic en la plantilla o en el coche para tomar un color.',
-};
-
 function setTool(id) {
   placement.cancel();
   paintTool.cancel();
@@ -584,7 +601,8 @@ function setTool(id) {
   pane3d.classList.toggle('is-painting', painting);
   if (store) renderPanels();
   view2d.requestDraw();
-  say(TOOL_HINTS[id]);
+  updateHint();
+  say(currentHint());
 }
 
 // La vista 2D usa una sola herramienta: reparte entre la de colocar, la de pintar y la de seleccionar.
@@ -593,7 +611,7 @@ const activeTool = () => {
   return paintTool.active() ? paintTool : transformTool;
 };
 const canvasTool = {
-  down: (screen, view) => activeTool().down(screen, view),
+  down: (screen, view, event) => activeTool().down(screen, view, event),
   cursorFor: (screen, view) => activeTool().cursorFor(screen, view),
   key: (event) => activeTool() === transformTool && transformTool.key(event),
   wantsHover: () => activeTool() === paintTool,
@@ -641,7 +659,16 @@ const view2d = createView2D(canvas2d, {
 
 // ---------- Colocar: logo, número, texto, soltar y pegar ----------
 
-const placement = createPlacement({ viewport, getViewer: () => viewer, view2d, say });
+const placement = createPlacement({
+  viewport,
+  getViewer: () => viewer,
+  view2d,
+  say,
+  onChange: (hint) => {
+    placingHint = hint;
+    updateHint();
+  },
+});
 
 const insert = createInsert({
   viewport,
@@ -940,6 +967,7 @@ async function openCar(entry, incoming = null) {
     compositors = { paint: createCompositor(options), spec: createCompositor(options) };
     composed = { paint: null, spec: null };
     propsPanel.reset();
+    paintTool.forget();
     const fresh = defaultDoc(entry, template.patterns);
     showDoc(incoming ?? recovered?.doc ?? fresh);
     // Lo recuperado cuenta como sin guardar si no es el diseño de partida.
@@ -1195,8 +1223,36 @@ function bindOpenProject() {
   });
 }
 
+// Tooltips de la barra de herramientas, la cabecera, la vista y el panel de capas.
+function bindTooltips() {
+  for (const button of toolbar.querySelectorAll('[data-tool]')) {
+    const { tool } = button.dataset;
+    const tip = attachTooltip(button, TOOLTIPS[tool], { sides: ['right', 'left'] });
+    if (tool === SYMMETRY.id) symmetryTip = { tip, info: TOOLTIPS.symmetry };
+  }
+  const below = {
+    car: carButton, undo: undoButton, redo: redoButton, import: importButton, open: openButton,
+    save: saveButton, export: exportButton, guides: guidesButton,
+    view3d: document.querySelector('[data-view-mode="3d"]'),
+    view2d: document.querySelector('[data-view-mode="2d"]'),
+    viewSplit: document.querySelector('[data-view-mode="split"]'),
+  };
+  for (const [name, button] of Object.entries(below)) attachTooltip(button, TOOLTIPS[name]);
+  for (const name of ['add', 'duplicate', 'up', 'down', 'delete']) {
+    attachTooltip(layerButtons.get(name), TOOLTIPS[name], { sides: ['top', 'left'] });
+  }
+}
+
+function bindFinishHelp() {
+  const help = createHelpTip({ label: HELP.finishLabel, title: HELP.finishTitle, lines: HELP.finish });
+  document.querySelector('[data-field="spec-hint"]').append(help.button, help.panel);
+}
+
 function bindUi() {
   renderToolbar(toolbar, { onAdd: addFromToolbar, onMode: setTool, onSymmetry: toggleSymmetry });
+  bindTooltips();
+  bindFinishHelp();
+  updateHint();
   bindGuidesMenu();
   bindEmptyPanel();
   bindOpenProject();

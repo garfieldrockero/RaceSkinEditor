@@ -7,7 +7,8 @@ export const PAINT_TOOLS = new Set(['brush', 'eraser', 'eyedropper']);
 const SAMPLE_STEP = 8; // px de pantalla entre rayos al pintar en 3D
 const MAX_SAMPLES = 16;
 
-// createPaintTool(api) -> { active(), busy(), options, down, cursorFor, drawOverlay, begin, preview, cancel }
+// createPaintTool(api) -> { active(), busy(), options, down, cursorFor, drawOverlay, begin, preview, cancel,
+//   forget() (olvida el último punto, al cambiar de documento) }
 //   api = {
 //     isReady(), getTool(), getStore(), getSize(), getCanvas() (el compuesto del mapa activo),
 //     getMirrorAxis() -> c | null, redraw(), say(message), fail(message), setColor(hex, gesture),
@@ -16,6 +17,7 @@ export function createPaintTool(api) {
   const options = { color: '#c8102e', size: 40, hardness: 80, opacity: 100, mirror: false };
   let session = null; // { stroke, layerId, target }
   let gestureCount = 0;
+  let anchor = null; // { x, y, target }: fin del último trazo, de donde sale la recta con Mayús
 
   const active = () => PAINT_TOOLS.has(api.getTool());
 
@@ -88,6 +90,7 @@ export function createPaintTool(api) {
     if (stroke.painted) {
       try {
         if (commitStroke(api.getStore(), { layerId, target, image: stroke.flush() }) !== null) {
+          if (stroke.end) anchor = { ...stroke.end, target };
           api.say(api.getTool() === 'eraser' ? 'Borrado' : 'Trazo pintado');
         }
       } catch (e) {
@@ -106,9 +109,9 @@ export function createPaintTool(api) {
 
   /**
    * Empieza un gesto en el punto de plantilla dado. Devuelve { move(point, join), lift(), end(), cancel() }
-   * o null si no se puede.
+   * o null si no se puede. Con `line` el trazo empieza con una recta desde el fin del anterior.
    */
-  function begin(point) {
+  function begin(point, { line = false } = {}) {
     if (!api.isReady() || session) return null;
     if (api.getTool() === 'eyedropper') {
       gestureCount += 1;
@@ -118,7 +121,8 @@ export function createPaintTool(api) {
     }
     if (!open()) return null;
     const own = session;
-    own.stroke.to(point.x, point.y, false);
+    if (line && anchor?.target === own.target) own.stroke.line(anchor, point);
+    else own.stroke.to(point.x, point.y, false);
     api.redraw();
     return {
       move(to, join = true) {
@@ -136,9 +140,9 @@ export function createPaintTool(api) {
     };
   }
 
-  // Gesto de la vista 2D (ver view2d.js).
-  function down(screen, view) {
-    const gesture = begin(view.toDoc(screen.x, screen.y));
+  // Gesto de la vista 2D (ver view2d.js). La recta con Mayús solo existe aquí: en 3D, Mayús gira.
+  function down(screen, view, event) {
+    const gesture = begin(view.toDoc(screen.x, screen.y), { line: Boolean(event?.shiftKey) });
     if (!gesture) return { immediate: true, move() {} };
     return {
       immediate: true,
@@ -180,6 +184,9 @@ export function createPaintTool(api) {
     down,
     cursorFor: () => 'crosshair',
     drawOverlay,
+    forget: () => {
+      anchor = null;
+    },
     /** Estado que debe componerse: con un trazo a medias, incluye lo pintado hasta ahora. */
     preview(state) {
       if (!session) return null;

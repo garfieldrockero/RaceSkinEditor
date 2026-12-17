@@ -69,7 +69,7 @@
       <span class="pane-tag">Plantilla 2D</span>
       <canvas class="pane-canvas canvas-2d" tabindex="0" role="application" aria-label="Plantilla de pintura. Con una capa seleccionada, las flechas la mueven 1 píxel (10 con Mayús), Supr la borra, Control D la duplica y Escape quita la selección. Sin selección, las flechas desplazan la vista. Más y menos para el zoom, cero para ajustar."></canvas>
       <div class="pane-empty" data-field="empty-paint" hidden>
-        <p>No hay capas de pintura.</p>
+        <p>El coche está sin pintar. Empieza por un diseño o un color.</p>
         <div class="pane-empty-actions">
           <button type="button" class="btn btn-primary" data-empty="design"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-grid"></use></svg><span>Elegir un diseño</span></button>
           <button type="button" class="btn" data-empty="background"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-fill"></use></svg><span>Color de fondo</span></button>
@@ -99,7 +99,9 @@
       </div>
       <button type="button" class="btn btn-icon btn-ghost" data-layer-action="add" popovertarget="add-menu" aria-label="Añadir capa" title="Añadir capa"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-plus"></use></svg></button>
     </div>
-    <p class="panel-hint" data-field="spec-hint" hidden>Aquí los colores indican el brillo, no la pintura. Mira el resultado en el coche.</p>
+    <div class="panel-hint panel-hint-row" data-field="spec-hint" hidden>
+      <span>Aquí cambias los reflejos, no los colores. Elige un acabado y míralo en el coche.</span>
+    </div>
     <ol id="layer-list" class="layer-list" aria-label="Lista de capas, de arriba abajo"></ol>
     <div class="panel-foot btn-group" role="group" aria-label="Acciones de la capa seleccionada">
       <button type="button" class="btn btn-icon btn-ghost" data-layer-action="duplicate" aria-label="Duplicar capa" title="Duplicar"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-copy"></use></svg></button>
@@ -122,6 +124,7 @@
 
 <footer id="statusbar" class="statusbar">
   <span class="status-msg" data-field="message" role="status">Cargando…</span>
+  <span class="status-hint" data-field="hint" hidden></span>
   <span class="status-pos" data-field="xy" title="Posición del puntero en la plantilla, en píxeles">X –  Y –</span>
   <span data-field="size"></span>
   <span class="status-warn" data-field="autosave" role="status" hidden>Sin autoguardado</span>
@@ -137,10 +140,12 @@
 
 <div id="add-menu" class="menu" popover aria-label="Tipo de capa"></div>
 <div id="guides-menu" class="menu guides-menu" popover role="group" aria-labelledby="guides-menu-title">
-  <h2 id="guides-menu-title" class="menu-title">Guías (no se exportan)</h2>
+  <h2 id="guides-menu-title" class="menu-title">Guías</h2>
+  <p class="hint">Dibujos de la plantilla oficial para colocar cosas. Solo los ves tú: no se exportan.</p>
   <div class="guide-list" data-field="guide-list"></div>
   <div data-field="guide-opacity"></div>
   <button type="button" class="btn" data-action="uncovered" aria-pressed="true" title="Rayar en la plantilla lo que no sale en 3D" disabled>Zonas sin 3D</button>
+  <p class="hint">Las rayas marcan lo que no sale en esta vista 3D. Lo que caiga en una pieza del coche saldrá en iRacing.</p>
 </div>
 <input id="image-file" type="file" accept="image/png,image/jpeg" hidden>
 <input id="project-file" type="file" accept=".skinproj" hidden>
@@ -186,13 +191,18 @@
     </div>
     <div class="field">
       <label class="check"><input id="export-own-number" type="checkbox" aria-describedby="export-own-number-hint"><span>Mi skin ya lleva número</span></label>
-      <p id="export-own-number-hint" class="hint">iRacing no dibujará el suyo encima. Pendiente de confirmar en iRacing.</p>
+      <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, iRacing pone el suyo. Aún sin confirmar en iRacing.</p>
     </div>
     <dl class="file-list">
       <dt>Pintura</dt><dd data-field="export-paint">car_123456.tga</dd>
       <dt>Acabado</dt><dd data-field="export-spec">car_spec_123456.tga</dd>
     </dl>
     <p class="hint">El ZIP lleva los mismos dos ficheros, para subirlos a Trading Paints.</p>
+    <ol class="hint steps">
+      <li>Descarga la pintura y el acabado.</li>
+      <li>Cópialos a la carpeta de tu coche, en Documentos\iRacing\paint.</li>
+      <li>En el simulador, pulsa Ctrl+R para verlos.</li>
+    </ol>
     <p class="dialog-status" data-field="export-status" role="status"></p>
     <div class="export-path" data-field="export-path-box" hidden>
       <code data-field="export-path"></code>
@@ -270,6 +280,7 @@
         <dt><kbd>E</kbd></dt><dd>Borrador</dd>
         <dt><kbd>I</kbd></dt><dd>Cuentagotas</dd>
         <dt><kbd>S</kbd></dt><dd>Simetría</dd>
+        <dt><kbd>Mayús+clic</kbd></dt><dd>Pincel y borrador: línea recta desde el último punto (solo en la plantilla)</dd>
         <dt><kbd>Flechas</kbd></dt><dd>Con el foco en la barra, cambiar de botón</dd>
       </dl>
     </section>

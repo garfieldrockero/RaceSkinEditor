@@ -9,7 +9,7 @@ const DRAG_THRESHOLD = 3; // px CSS antes de considerar que un clic es un arrast
 // createView2D(canvas, { getScene, onZoom(scale), onPointer(info|null), tool })
 //   getScene() -> { size, source: canvas, overlays: [{ image, alpha }] } | null
 //   onPointer({ x, y, u, v }) con el puntero en píxeles de plantilla; null al salir.
-//   tool (opcional): { down(screen, view) -> gesto|null, cursorFor(screen, view), key(event) -> bool,
+//   tool (opcional): { down(screen, view, pointerEvent) -> gesto|null, cursorFor(screen, view), key(event) -> bool,
 //     drawOverlay(ctx, view, pointer), wantsHover() }. Un gesto es
 //     { move(point, event), click(), end(), cancel(), pan, immediate }. Con `immediate` se sigue al puntero
 //     desde el primer píxel. Con null o pan: true se desplaza la vista. El botón central o espacio desplazan siempre.
@@ -132,7 +132,7 @@ export function createView2D(canvas, { getScene, onZoom, onPointer, tool }) {
     }
     const screen = { x: event.offsetX, y: event.offsetY };
     const forced = event.button === 1 || spaceHeld;
-    const gesture = forced || !tool ? null : tool.down(screen, view);
+    const gesture = forced || !tool ? null : tool.down(screen, view, event);
     drag = {
       id: event.pointerId,
       x: event.clientX,

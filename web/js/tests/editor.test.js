@@ -850,6 +850,22 @@ test('pincel: la simetría pinta en los dos sitios', () => {
   assertEqual(alphaAt(canvas, 20, 32), 0);
 });
 
+test('pincel: line traza una recta con sus dos extremos, reflejada, y recuerda el final', () => {
+  const stroke = brushStroke({ diameter: 6, mirrorC: 32 });
+  assertEqual(stroke.end, null);
+  stroke.line({ x: 8, y: 8 }, { x: 40, y: 24 });
+  const canvas = stroke.flush();
+  for (const [x, y] of [[8, 8], [24, 16], [40, 24]]) {
+    assertEqual(alphaAt(canvas, x, y), 255, `línea en ${x},${y}`);
+    assertEqual(alphaAt(canvas, x, mirrorY(y, 32) - 1), 255, `reflejo en ${x},${y}`);
+  }
+  assertEqual(alphaAt(canvas, 40, 8), 0);
+  stroke.lift();
+  assertDeepEqual(stroke.end, { x: 40, y: 24 });
+  stroke.to(-20, -20);
+  assertDeepEqual(stroke.end, { x: 40, y: 24 }, 'fuera de la plantilla no cuenta');
+});
+
 test('pincel: cada trazo es un solo paso de deshacer, también el que crea la capa', () => {
   const store = storeWith([fill('#000000')]);
   const id = paintLine(store, 16);

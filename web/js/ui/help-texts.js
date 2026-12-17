@@ -1,0 +1,94 @@
+// Textos de la ayuda: tutorial, tooltips, línea de ayuda de la barra de estado y «?».
+
+export const TOUR = [
+  { id: 'car', title: 'Elige tu coche', signal: 'car',
+    text: 'Pulsa aquí para elegir el coche que vas a pintar. Cada coche guarda su propio diseño.' },
+  { id: 'design', title: 'Elige un diseño y sus colores', signal: 'design',
+    text: 'Pulsa un diseño para ponerlo en el coche. Abajo cambias sus tres colores.' },
+  { id: 'logo', title: 'Pon tu logo', signal: 'logo',
+    text: 'Pulsa «Logo» y elige una imagen PNG o JPG. Después haz clic donde la quieras, en la plantilla o en el coche.' },
+  { id: 'number', title: 'Pon tu dorsal', signal: 'number',
+    text: 'Pulsa «Número» y escribe de una a tres cifras. Luego eliges en qué huecos del coche va.' },
+  { id: 'finish', title: 'Elige cómo brilla', signal: 'finish',
+    text: 'Pulsa «Acabado» y elige brillo, mate, metalizado o cromo. Cambia los reflejos, no los colores.' },
+  { id: 'view', title: 'Míralo en 3D', signal: null,
+    text: 'Arrastra para girar el coche y usa la rueda para acercarte. Aquí solo salen algunas piezas: las zonas rayadas de la plantilla no se ven, aunque en iRacing sí salen.' },
+  { id: 'export', title: 'Llévalo a iRacing', signal: 'export',
+    text: 'Pulsa «Exportar», escribe tu ID de cliente y descarga los dos ficheros. La ventana te dice dónde copiarlos.' },
+];
+
+export const TOUR_UI = {
+  step: (n, total) => `Paso ${n} de ${total}`,
+  done: 'Hecho',
+  skip: 'Saltar tutorial',
+  back: 'Atrás',
+  next: 'Siguiente',
+  finish: 'Terminar',
+  goto: 'Ir al control',
+  closed: 'Tutorial cerrado. Puedes volver a verlo en «Ayuda».',
+};
+
+// Tooltips. Clave = data-tool, o el nombre que da main.js al botón.
+export const TOOLTIPS = {
+  select: { title: 'Seleccionar y transformar', key: 'V', text: 'Mueve, agranda o gira logos, textos y formas.' },
+  pan: { title: 'Mover la vista', key: 'H', text: 'Arrastra para desplazar la plantilla.' },
+  brush: { title: 'Pincel', key: 'B', text: 'Pinta a mano en la plantilla o sobre el coche.' },
+  eraser: { title: 'Borrador', key: 'E', text: 'Borra lo que pintaste con el pincel.' },
+  eyedropper: { title: 'Cuentagotas', key: 'I', text: 'Copia un color de la plantilla o del coche.' },
+  symmetry: { title: 'Simetría', key: 'S', text: 'Repite la capa o el trazo en el otro lado del coche.' },
+  symmetryOff: { title: 'Simetría', key: 'S', text: 'Primero elige una capa sin candado, el pincel o el borrador.' },
+  logo: { title: 'Añadir logo', key: 'L', text: 'Pon una imagen PNG o JPG donde quieras.' },
+  number: { title: 'Añadir número', key: 'N', text: 'Pon tu dorsal en los huecos del coche.' },
+  text: { title: 'Añadir texto', key: 'T', text: 'Escribe un texto y colócalo donde quieras.' },
+  rect: { title: 'Añadir rectángulo', key: 'R', text: 'Aparece en el centro; después lo mueves.' },
+  ellipse: { title: 'Añadir elipse', key: 'O', text: 'Aparece en el centro; después la mueves.' },
+  gradient: { title: 'Añadir degradado', key: 'G', text: 'Un paso suave de un color a otro por todo el coche.' },
+
+  car: { title: 'Cambiar de coche', text: 'Cada coche guarda su propio diseño.' },
+  undo: { title: 'Deshacer', key: 'Ctrl+Z' },
+  redo: { title: 'Rehacer', key: 'Ctrl+Mayús+Z' },
+  import: { title: 'Importar', text: 'Trae un TGA, una imagen o un proyecto.' },
+  open: { title: 'Abrir proyecto', text: 'Sigue un diseño que guardaste en un fichero.' },
+  save: { title: 'Guardar proyecto', key: 'Ctrl+S', text: 'Guarda el diseño en un fichero para seguir otro día.' },
+  help: { title: 'Ayuda', text: 'Tutorial y atajos de teclado.' },
+  export: { title: 'Exportar', text: 'Crea los ficheros para iRacing o Trading Paints.' },
+
+  view3d: { title: 'Solo 3D', key: '1' },
+  view2d: { title: 'Solo plantilla', key: '2' },
+  viewSplit: { title: 'Vista dividida', key: '3' },
+  guides: { title: 'Guías', text: 'Dibujos de ayuda sobre la plantilla.' },
+
+  add: { title: 'Añadir capa', text: 'Color, forma, degradado, franjas, texto o imagen.' },
+  duplicate: { title: 'Duplicar capa', key: 'Ctrl+D' },
+  up: { title: 'Subir capa', text: 'La pone por encima de la siguiente.' },
+  down: { title: 'Bajar capa', text: 'La pone por debajo de la anterior.' },
+  delete: { title: 'Eliminar capa', key: 'Supr' },
+};
+
+export const HINTS = {
+  select: 'Haz clic en un logo, texto o forma para moverlo. Arrastra el fondo para desplazarte.',
+  selectBox: 'Arrastra para mover, una esquina para el tamaño o el asa para girar. Mayús lo ajusta.',
+  selectLocked: 'Capa bloqueada. Quítale el candado en «Capas» para cambiarla.',
+  selectHidden: 'Capa oculta. Pulsa su ojo en «Capas» para verla.',
+  selectWhole: 'Esta capa cubre toda la plantilla. Cambia sus colores en el panel derecho.',
+  selectRaster: 'Capa pintada a mano. Para seguir pintando en ella, usa el Pincel (B).',
+  pan: 'Mover la vista: arrastra la plantilla. La rueda acerca y aleja.',
+  brush: 'Pincel: arrastra para pintar; Mayús + clic en la plantilla, línea recta. Fuera del coche, gira.',
+  brushFinish: 'Pincel de acabado: elige el acabado en el panel derecho y pinta donde lo quieras.',
+  eraser: 'Borrador: arrastra para borrar lo pintado. Mayús + clic en la plantilla: línea recta.',
+  eraserNoLayer: 'Borrador: antes elige en «Capas» una capa pintada con el pincel.',
+  eyedropper: 'Cuentagotas: haz clic en la plantilla o en el coche para copiar ese color.',
+};
+
+export const HELP = {
+  finishTitle: 'Qué hace cada acabado',
+  finishLabel: 'Ayuda sobre los acabados',
+  finish: [
+    'Brillo: como una pintura normal, refleja bien.',
+    'Satinado: refleja un poco.',
+    'Mate: sin reflejos.',
+    'Metalizado: reflejos de metal.',
+    'Cromo: como un espejo.',
+    'Si hay una capa elegida, cambia esa capa. Si no hay ninguna, cambia todo el coche.',
+  ],
+};

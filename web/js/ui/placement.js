@@ -5,11 +5,12 @@ import { h, icon, token } from './dom.js';
 
 const CLICK_SLOP = 4; // px CSS
 
-// createPlacement({ viewport, getViewer, view2d, say }) -> { start, cancel, active, tool }
+// createPlacement({ viewport, getViewer, view2d, say, onChange }) -> { start, cancel, active, tool }
 //   start({ hint, onPlace({x, y}), slots?, center: {x, y} }): x, y en píxeles de plantilla. onPlace
 //   devuelve false para seguir colocando. `slots` se resaltan en la plantilla. Sin `hint` no hay modo.
 //   `tool` es la herramienta de la vista 2D mientras se coloca (ver view2d.js).
-export function createPlacement({ viewport, getViewer, view2d, say }) {
+//   onChange(hint | null) avisa al empezar y al acabar.
+export function createPlacement({ viewport, getViewer, view2d, say, onChange = () => {} }) {
   let session = null;
   let press = null; // pulsación en curso sobre el coche
 
@@ -37,6 +38,7 @@ export function createPlacement({ viewport, getViewer, view2d, say }) {
     // El botón con el foco desaparece: el foco pasa a la vista que se esté viendo.
     if (hadFocus) (canvas2d.clientWidth ? canvas2d : canvas3d).focus({ preventScroll: true });
     view2d.requestDraw();
+    onChange(null);
   }
 
   function cancel() {
@@ -58,6 +60,7 @@ export function createPlacement({ viewport, getViewer, view2d, say }) {
     pane.classList.add('is-placing');
     centerButton.focus({ preventScroll: true });
     view2d.requestDraw();
+    onChange(hint);
     say(hint);
   }
 

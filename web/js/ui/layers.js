@@ -21,8 +21,9 @@ function factoryRow() {
 
 export function renderLayerList(list, layers, handlers, { factory = false } = {}) {
   keepFocus(list, () => {
+    const note = (text) => h('li', { class: 'prop-empty layer-empty', text });
     if (layers.length === 0 && !factory) {
-      list.replaceChildren(h('li', { class: 'prop-empty layer-empty', text: 'No hay capas. Añade una con el botón +.' }));
+      list.replaceChildren(note('Aún no hay capas. Elige un diseño en «Diseño» o pulsa + para añadir una.'));
       return;
     }
     const rows = layers.map((layer) => {
@@ -63,7 +64,9 @@ export function renderLayerList(list, layers, handlers, { factory = false } = {}
         on: { click: () => handlers.onToggleLock(layer.id) },
       }, icon(layer.locked ? 'lock' : 'unlock')));
     });
-    list.replaceChildren(...rows, ...(factory ? [factoryRow()] : []));
+    const tail = factory ? [factoryRow()] : [];
+    if (factory && layers.length === 0) tail.unshift(note('El coche tiene el acabado de fábrica. Elige otro abajo.'));
+    list.replaceChildren(...rows, ...tail);
   });
 }
 

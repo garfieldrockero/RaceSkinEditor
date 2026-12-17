@@ -76,6 +76,7 @@ export function createStroke({
   let last = null;
   let carry = 0;
   let painted = false;
+  let end = null; // último punto del trazo dentro de la plantilla
   let dirty = [null, null]; // zona pendiente: [directa, reflejada]
 
   function grow(slot, x, y) {
@@ -114,6 +115,15 @@ export function createStroke({
       carry = length - (at - spacing);
     }
     last = { x, y };
+    if (x >= 0 && y >= 0 && x <= size && y <= size) end = last;
+  }
+
+  /** Línea recta de `from` a `point` ({x, y}), con huella en los dos extremos. */
+  function line(from, point) {
+    to(from.x, from.y, false);
+    to(point.x, point.y);
+    stamp(point.x, point.y); // el espaciado puede quedarse corto del final
+    carry = 0;
   }
 
   /** Lleva a `canvas` lo pintado desde la última vez. */
@@ -144,10 +154,15 @@ export function createStroke({
   return {
     canvas,
     to,
+    line,
     lift() {
       last = null;
     },
     flush,
+    /** Último punto del trazo dentro de la plantilla, o null; `lift` no lo borra. */
+    get end() {
+      return end && { ...end };
+    },
     get painted() {
       return painted;
     },

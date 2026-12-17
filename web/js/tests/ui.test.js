@@ -7,6 +7,13 @@ import { createDesignGallery } from '../ui/design-gallery.js';
 import { createFinishPanel } from '../ui/finish-panel.js';
 import { sideRotation, halfTurn, turnPatch } from '../ui/insert.js';
 import { layerBox, createTextMeasurer } from '../editor/hittest.js';
+import { placeBox } from '../ui/place.js';
+import { hintFor, createHintLine } from '../ui/hint-line.js';
+import { attachTooltip, createHelpTip } from '../ui/tooltips.js';
+import { HINTS, TOUR, TOOLTIPS, HELP } from '../ui/help-texts.js';
+import { TOOLS, SYMMETRY } from '../ui/toolbar.js';
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function mount(element) {
   document.body.append(element);
@@ -363,4 +370,140 @@ test('designGallery: una sola parada de tabulador y flechas', () => {
   assertEqual(document.activeElement, buttons[2]);
   gallery.dispose();
   container.remove();
+});
+
+test('placeBox: lado, cambio de lado, recorte, alineación y sin sitio', () => {
+  const viewport = { width: 1000, height: 600 };
+  const size = { width: 200, height: 100 };
+  const box = (left, top, width = 40, height = 40) => (
+    { left, top, width, height, right: left + width, bottom: top + height });
+  const apart = (at, a) => at.x >= a.right || at.x + size.width <= a.left
+    || at.y >= a.bottom || at.y + size.height <= a.top;
+
+  const anchor = box(100, 200);
+  assertDeepEqual(placeBox(anchor, size, viewport, { sides: ['right'] }), { x: 148, y: 170, side: 'right' });
+  const low = box(100, 540);
+  const up = placeBox(low, size, viewport, { sides: ['bottom', 'top'] });
+  assertDeepEqual(up, { x: 20, y: 432, side: 'top' });
+  assert(apart(up, low));
+  // Recorte en el eje cruzado, en los dos bordes.
+  assertEqual(placeBox(box(0, 200), size, viewport).x, 8);
+  assertEqual(placeBox(box(960, 200), size, viewport).x, 792);
+  const middle = box(400, 200);
+  assertEqual(placeBox(middle, size, viewport, { align: 'start' }).x, 400);
+  assertEqual(placeBox(middle, size, viewport, { align: 'center' }).x, 320);
+  assertEqual(placeBox(middle, size, viewport, { align: 'end' }).x, 240);
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    const at = placeBox(middle, size, viewport, { sides: [side] });
+    assertEqual(at.side, side);
+    assert(apart(at, middle), side);
+  }
+  assertDeepEqual(placeBox(box(0, 0, 1000, 600), size, viewport), { x: 792, y: 452, side: 'none' });
+});
+
+test('hintFor: cada herramienta y cada tipo de selección', () => {
+  const layer = (type, extra = {}) => ({ type, locked: false, visible: true, ...extra });
+  const hint = (tool, extra = {}) => hintFor({ tool, target: 'paint', layer: null, placing: null, ...extra });
+  assertEqual(hint('brush', { placing: 'Haz clic' }), 'Haz clic');
+  assertEqual(hint('brush'), HINTS.brush);
+  assertEqual(hint('brush', { target: 'spec' }), HINTS.brushFinish);
+  assertEqual(hint('eraser', { layer: layer('raster') }), HINTS.eraser);
+  assertEqual(hint('eraser', { layer: layer('rect') }), HINTS.eraserNoLayer);
+  assertEqual(hint('eraser'), HINTS.eraserNoLayer);
+  assertEqual(hint('eyedropper'), HINTS.eyedropper);
+  assertEqual(hint('pan'), HINTS.pan);
+  assertEqual(hint('select'), HINTS.select);
+  assertEqual(hint('select', { layer: layer('rect', { locked: true, visible: false }) }), HINTS.selectLocked);
+  assertEqual(hint('select', { layer: layer('rect', { visible: false }) }), HINTS.selectHidden);
+  for (const type of ['rect', 'ellipse', 'text', 'image']) {
+    assertEqual(hint('select', { layer: layer(type) }), HINTS.selectBox);
+  }
+  assertEqual(hint('select', { layer: layer('raster') }), HINTS.selectRaster);
+  for (const type of ['fill', 'pattern', 'stripes', 'gradient']) {
+    assertEqual(hint('select', { layer: layer(type) }), HINTS.selectWhole);
+  }
+});
+
+test('textos de ayuda: sin jerga, la línea cabe y cada herramienta tiene tooltip con su tecla', () => {
+  const strings = [];
+  const collect = (value) => {
+    if (typeof value === 'string') strings.push(value);
+    else if (value && typeof value === 'object') Object.values(value).forEach(collect);
+  };
+  [HINTS, TOUR, TOOLTIPS, HELP].forEach(collect);
+  for (const text of strings) assert(!/\bspec\b|\bUV\b|livery/i.test(text), text);
+  for (const text of Object.values(HINTS)) assert(text.length <= 95, `${text.length}: ${text}`);
+  for (const tool of [...TOOLS, SYMMETRY]) assertEqual(TOOLTIPS[tool.id]?.key, tool.key, tool.id);
+});
+
+test('hintLine: el mensaje sustituye a la ayuda un momento; un error se queda', async () => {
+  const bar = mount(document.createElement('div'));
+  const message = document.createElement('span');
+  message.dataset.field = 'message';
+  const hint = document.createElement('span');
+  hint.dataset.field = 'hint';
+  hint.hidden = true;
+  bar.append(message, hint);
+  const line = createHintLine(bar, { hold: 10 });
+
+  line.set('Ayuda');
+  assertEqual(hint.hidden, false);
+  assert(message.classList.contains('visually-hidden'));
+  line.flash();
+  assertEqual(hint.hidden, true);
+  assert(!message.classList.contains('visually-hidden'));
+  line.set('Otra');
+  assertEqual(hint.hidden, true);
+  await wait(30);
+  assertEqual(hint.hidden, false);
+  assertEqual(hint.textContent, 'Otra');
+  assertEqual(hint.title, 'Otra');
+  line.set('');
+  assert(!message.classList.contains('visually-hidden'));
+  line.set('Otra');
+  line.flash({ error: true });
+  await wait(30);
+  assertEqual(hint.hidden, true);
+  assert(!message.classList.contains('visually-hidden'));
+  bar.remove();
+});
+
+test('attachTooltip: describe el botón, se abre, Escape lo cierra y update cambia el texto', async () => {
+  const button = mount(document.createElement('button'));
+  button.title = 'Antiguo';
+  button.textContent = 'Pincel';
+  const tip = attachTooltip(button, { title: 'Guardar', key: 'Ctrl+Mayús+Z', text: 'Uno' }, { delay: 0 });
+  assert(!button.hasAttribute('title'));
+  assertEqual(button.getAttribute('aria-keyshortcuts'), 'Control+Shift+Z');
+  const described = () => document.getElementById(button.getAttribute('aria-describedby'));
+  assertEqual(described().textContent, 'Uno');
+  const open = () => tip.element.matches(':popover-open');
+  const escape = () => button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+  button.focus();
+  assertEqual(open(), button.matches(':focus-visible'));
+  escape();
+  assert(!open());
+  button.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+  await wait(20);
+  assert(open(), 'con el puntero');
+  escape();
+  assert(!open());
+
+  tip.update({ title: 'Guardar', text: 'Dos' });
+  assertEqual(described().textContent, 'Dos');
+  assertEqual(tip.element.querySelector('kbd'), null);
+  tip.update({ title: 'Guardar' });
+  assert(!button.hasAttribute('aria-describedby'));
+  button.remove();
+  tip.element.remove();
+});
+
+test('createHelpTip: el botón apunta al panel y hay un párrafo por línea', () => {
+  const help = createHelpTip({ label: HELP.finishLabel, title: HELP.finishTitle, lines: HELP.finish });
+  assertEqual(help.button.getAttribute('popovertarget'), help.panel.id);
+  assertEqual(help.button.getAttribute('aria-label'), HELP.finishLabel);
+  assertEqual(help.panel.getAttribute('popover'), 'auto');
+  assertEqual(help.panel.querySelectorAll('p').length, HELP.finish.length);
+  assertEqual(help.panel.querySelector('h3').textContent, HELP.finishTitle);
 });

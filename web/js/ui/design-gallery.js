@@ -133,6 +133,11 @@ export function createDesignGallery(container, { onPick, onColor, onCommit } = {
     const mine = loadToken;
     items = list.map((raw, position) => makeItem(raw, position));
     grid.replaceChildren(...items.map((item) => item.button));
+    if (list.length === 0) {
+      grid.append(h('p', {
+        class: 'prop-empty', text: 'Este coche no trae diseños. Añade un color con el botón + de «Capas».',
+      }));
+    }
     applyActive();
 
     const run = async () => {

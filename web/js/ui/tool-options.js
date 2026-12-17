@@ -32,7 +32,10 @@ export function createToolOptions(el, api) {
       input.checked = options.mirror && api.hasMirror();
       input.disabled = !api.hasMirror();
     });
-    return h('label', { class: 'prop-check' }, input, h('span', { text: 'Pintar con simetría' }));
+    return [
+      h('label', { class: 'prop-check' }, input, h('span', { text: 'Pintar con simetría' })),
+      h('p', { class: 'hint', text: 'Lo que pintes se repite en el otro lado del coche.' }),
+    ];
   }
 
   function sync() {
@@ -54,7 +57,7 @@ export function createToolOptions(el, api) {
         range('Dureza', 'hardness', 0, 100, '%'),
         range('Opacidad', 'opacity', 1, 100, '%'),
         toolId === 'brush' ? color() : null,
-        mirror(),
+        ...mirror(),
       ];
     el.replaceChildren(h('fieldset', { class: 'prop-group' },
       h('legend', { class: 'prop-legend', text: TITLES[toolId] }), ...controls.filter(Boolean)));

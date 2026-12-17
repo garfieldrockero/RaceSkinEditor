@@ -304,14 +304,14 @@ export function createPropsPanel(body, api) {
       h('div', { class: 'finish-list' }, ...buttons),
       h('p', {
         class: 'hint', id: hint,
-        text: 'Es una copia: si mueves la capa, vuelve a aplicar el acabado.',
+        text: 'Cambia los reflejos, no el color. Es una copia: si mueves la capa, vuelve a aplicarlo.',
       }));
   }
 
   function build(layer) {
     syncers = [];
     if (!layer) {
-      body.replaceChildren(h('p', { class: 'prop-empty', text: 'Selecciona una capa para ver sus propiedades.' }));
+      body.replaceChildren(h('p', { class: 'prop-empty', text: 'Haz clic en una capa de la lista o de la plantilla para cambiarla.' }));
       return;
     }
     const name = h('input', { type: 'text', class: 'input', maxlength: 200, autocomplete: 'off' });
