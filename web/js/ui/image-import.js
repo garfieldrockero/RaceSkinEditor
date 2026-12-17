@@ -1,4 +1,5 @@
-// Lee un PNG o JPG del usuario. Las dimensiones se comprueban en la cabecera antes de decodificar.
+// Lee las imágenes del usuario. Las dimensiones de un PNG o JPG se comprueban en la cabecera antes de
+// decodificar.
 
 import { readFile } from '../io/files.js';
 import { checkImageBytes, isBogusJpegMarker } from '../io/image-check.js';
@@ -39,6 +40,26 @@ function jpegInfo(view) {
   return null;
 }
 
+/**
+ * Canvas con los píxeles de un TGA ya decodificado. El canvas premultiplica: donde el alfa es menor que 255
+ * pierde el color. En el mapa «Acabado» el alfa de un TGA es la máscara especular (al exportar sale de la
+ * plantilla) y una base de pintura se exporta sin alfa, así que en los dos casos se guarda el RGB con alfa 255.
+ * Cambia `pixels.data`.
+ * @param {{width: number, height: number, data: Uint8ClampedArray}} pixels
+ * @param {{target: 'paint'|'spec', mode: 'layer'|'base'}} use
+ */
+export function tgaCanvas(pixels, { target, mode }) {
+  const { data, width, height } = pixels;
+  if (target === 'spec' || mode === 'base') {
+    for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+  return canvas;
+}
+
 // readImage(file) -> ImageBitmap. Lanza con un mensaje en castellano.
 export async function readImage(file) {
   const buffer = await readFile(file, MAX_IMAGE_BYTES);
@@ -50,7 +71,7 @@ export async function readImage(file) {
     throw new Error(`La imagen mide ${width} × ${height} px y el máximo es ${MAX_IMAGE_SIDE} px por lado.`);
   }
   // Un fichero cortado se dibuja a medias sin avisar: se comprueba entero antes de decodificar.
-  checkImageBytes(new Uint8Array(buffer));
+  await checkImageBytes(new Uint8Array(buffer));
   let bitmap;
   try {
     bitmap = await createImageBitmap(new Blob([buffer], { type }));

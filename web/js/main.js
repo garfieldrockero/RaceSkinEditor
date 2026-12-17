@@ -14,7 +14,7 @@ import { openAutosave } from './io/autosave.js';
 import { createDocCodec, recoverDocument, sameLayers, projectFileName } from './editor/document-io.js';
 import { createAutosaver } from './editor/autosaver.js';
 import { loadTemplate } from './ui/templates.js';
-import { readImage } from './ui/image-import.js';
+import { readImage, tgaCanvas } from './ui/image-import.js';
 import { createView2D } from './ui/view2d.js';
 import { renderToolbar, setActiveTool, setSymmetry, TOOLS, SYMMETRY } from './ui/toolbar.js';
 import { createPaintTool, bindPaint3d, PAINT_TOOLS } from './ui/paint-tool.js';
@@ -835,10 +835,7 @@ async function importImage(file, mode) {
   let image;
   if (file.name.toLowerCase().endsWith('.tga')) {
     const pixels = decodeTGA(await readFile(file, MAX_TGA_BYTES), { maxSide: 4096 });
-    image = document.createElement('canvas');
-    image.width = pixels.width;
-    image.height = pixels.height;
-    image.getContext('2d').putImageData(new ImageData(pixels.data, pixels.width, pixels.height), 0, 0);
+    image = tgaCanvas(pixels, { target: store.getState().target, mode });
   } else {
     image = await readImage(file);
   }

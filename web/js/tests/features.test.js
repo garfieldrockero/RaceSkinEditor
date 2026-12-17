@@ -11,7 +11,10 @@ import { findSlots, slotRotation } from '../editor/guide-slots.js';
 import { centerPatch } from '../editor/align.js';
 import { validateLayerProps } from '../editor/layers.js';
 import { layerBox } from '../editor/hittest.js';
-import { readImage } from '../ui/image-import.js';
+import { readImage, tgaCanvas } from '../ui/image-import.js';
+import { decodeTGA, encodeTGA } from '../io/tga.js';
+import { crc32 } from '../io/zip.js';
+import { createCompositor } from '../editor/compositor.js';
 import { createFinishActions } from '../ui/finish-actions.js';
 import { createStore, createEmptyDoc } from '../editor/store.js';
 
@@ -35,34 +38,34 @@ async function encoded(mime) {
 }
 
 test('image-check: PNG y JPEG buenos', async () => {
-  assertEqual(checkImageBytes(await encoded('image/png')), 'image/png');
-  assertEqual(checkImageBytes(await encoded('image/jpeg')), 'image/jpeg');
+  assertEqual(await checkImageBytes(await encoded('image/png')), 'image/png');
+  assertEqual(await checkImageBytes(await encoded('image/jpeg')), 'image/jpeg');
 });
 
 test('image-check: PNG truncado, sin IEND o con CRC roto', async () => {
   const png = await encoded('image/png');
   assert(png.length > 600, 'el PNG de prueba es demasiado pequeño');
-  assertThrows(() => checkImageBytes(png.slice(0, 500)), 'image_damaged');
-  assertThrows(() => checkImageBytes(png.slice(0, -12)), 'image_damaged');
-  assertThrows(() => checkImageBytes(png.slice(0, 8)), 'image_damaged');
+  await assertRejects(() => checkImageBytes(png.slice(0, 500)), 'image_damaged');
+  await assertRejects(() => checkImageBytes(png.slice(0, -12)), 'image_damaged');
+  await assertRejects(() => checkImageBytes(png.slice(0, 8)), 'image_damaged');
   const broken = png.slice();
   broken[broken.length - 20] ^= 1; // dentro del último IDAT
-  assertThrows(() => checkImageBytes(broken), 'image_damaged');
+  await assertRejects(() => checkImageBytes(broken), 'image_damaged');
   const huge = png.slice();
   huge.set([0xff, 0xff, 0xff, 0xff], 8); // longitud absurda
-  assertThrows(() => checkImageBytes(huge), 'image_damaged');
+  await assertRejects(() => checkImageBytes(huge), 'image_damaged');
 });
 
 test('image-check: JPEG truncado y otros formatos', async () => {
   const jpeg = await encoded('image/jpeg');
-  assertThrows(() => checkImageBytes(jpeg.slice(0, Math.floor(jpeg.length / 2))), 'image_damaged');
-  assertThrows(() => checkImageBytes(jpeg.slice(0, -2)), 'image_damaged');
+  await assertRejects(() => checkImageBytes(jpeg.slice(0, Math.floor(jpeg.length / 2))), 'image_damaged');
+  await assertRejects(() => checkImageBytes(jpeg.slice(0, -2)), 'image_damaged');
   // Una miniatura en APP1, con su SOS y su EOI, no vale como final de la imagen principal.
   const app1 = [0xff, 0xe1, 0x00, 0x08, 0xff, 0xda, 0xff, 0xd9, 0x00, 0x00];
   const thumb = new Uint8Array([0xff, 0xd8, ...app1, 0xff, 0xda, 0x00, 0x02, 0x11, 0x22]);
-  assertThrows(() => checkImageBytes(thumb), 'image_damaged');
-  assertThrows(() => checkImageBytes(new TextEncoder().encode('GIF89a......')), 'image_type');
-  assertThrows(() => checkImageBytes(new Uint8Array(0)), 'image_type');
+  await assertRejects(() => checkImageBytes(thumb), 'image_damaged');
+  await assertRejects(() => checkImageBytes(new TextEncoder().encode('GIF89a......')), 'image_type');
+  await assertRejects(() => checkImageBytes(new Uint8Array(0)), 'image_type');
 });
 
 // ---------------------------------------------------------------- JPEG con marcador falso
@@ -106,7 +109,7 @@ test('image-import: un JPEG que esconde otro tras FF 00 se rechaza sin decodific
     for (const side of [6000, 12000]) {
       const bytes = hiddenJpeg(side);
       assertEqual(bytes.length, 283);
-      assertThrows(() => checkImageBytes(bytes), 'image_damaged');
+      await assertRejects(() => checkImageBytes(bytes), 'image_damaged');
       await assertRejects(() => readImage(new File([bytes], 'logo.jpg')));
     }
   });
@@ -123,6 +126,105 @@ test('image-import: se descarta un bitmap que no mide lo que dice la cabecera', 
     assertEqual((await readImage(new File([png], 'logo.png'))).width, 64);
   });
   assertEqual(closed, 1);
+});
+
+// ---------------------------------------------------------------- PNG con el IDAT corto o largo
+
+async function deflate(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+// PNG con cabecera y CRC correctos: el IDAT (partido en `parts` bloques) es el zlib que se le pase.
+function pngWith(width, height, zlib, { depth = 8, color = 6, interlace = 0, parts = 1 } = {}) {
+  const chunk = (type, data) => {
+    const out = new Uint8Array(12 + data.length);
+    const view = new DataView(out.buffer);
+    view.setUint32(0, data.length);
+    out.set(new TextEncoder().encode(type), 4);
+    out.set(data, 8);
+    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+    return out;
+  };
+  const ihdr = new Uint8Array(13);
+  const view = new DataView(ihdr.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  ihdr.set([depth, color, 0, 0, interlace], 8);
+  const step = Math.ceil(zlib.length / parts);
+  const idat = Array.from({ length: parts }, (_, i) => chunk('IDAT', zlib.subarray(i * step, (i + 1) * step)));
+  const signature = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return concat([signature, chunk('IHDR', ihdr), ...idat, chunk('IEND', new Uint8Array(0))]);
+}
+
+function concat(list) {
+  const out = new Uint8Array(list.reduce((n, a) => n + a.length, 0));
+  let p = 0;
+  for (const a of list) {
+    out.set(a, p);
+    p += a.length;
+  }
+  return out;
+}
+
+test('image-check: el IDAT debe dar exactamente las filas de IHDR', async () => {
+  // 10x10: RGBA de 8 bits, gris de 1 bit, RGB de 16 bits y RGBA entrelazado (Adam7: 20 filas).
+  const cases = [
+    [410, {}], [30, { depth: 1, color: 0 }], [610, { depth: 16, color: 2 }], [420, { interlace: 1 }],
+  ];
+  for (const [size, options] of cases) {
+    const good = pngWith(10, 10, await deflate(new Uint8Array(size)), options);
+    assertEqual(await checkImageBytes(good), 'image/png');
+    for (const wrong of [size - 1, size + 1]) {
+      const bad = pngWith(10, 10, await deflate(new Uint8Array(wrong)), options);
+      await assertRejects(() => checkImageBytes(bad), 'image_damaged');
+    }
+  }
+  const split = pngWith(10, 10, await deflate(new Uint8Array(410)), { parts: 3 });
+  assertEqual(await checkImageBytes(split), 'image/png');
+});
+
+test('image-check: datos cortos, basura o bomba en el IDAT', async () => {
+  const short = pngWith(2048, 2048, await deflate(new Uint8Array(100)));
+  await assertRejects(() => checkImageBytes(short), 'image_damaged');
+  await assertRejects(() => readImage(new File([short], 'idat-corto.png')), 'image_damaged');
+  await assertRejects(() => checkImageBytes(pngWith(10, 10, new Uint8Array(40).fill(7))), 'image_damaged');
+  const cut = (await deflate(new Uint8Array(410))).slice(0, -5);
+  await assertRejects(() => checkImageBytes(pngWith(10, 10, cut)), 'image_damaged');
+  const bomb = pngWith(1, 1, await deflate(new Uint8Array(32 * 1024 * 1024)));
+  await assertRejects(() => checkImageBytes(bomb), 'image_damaged');
+});
+
+// ---------------------------------------------------------------- TGA de 32 bits importado
+
+// Exporta una imagen de 4x4 con alfas 0, parciales y 255, la reimporta y la compone en el mapa dado.
+function reimport(target, mode) {
+  const size = 4;
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let i = 0; i < size * size; i++) data.set([(i * 37) % 256, 200, (i * 91) % 256, [0, 1, 128, 255][i % 4]], i * 4);
+  const bytes = encodeTGA({ width: size, height: size, data }, { alpha: true });
+  const image = tgaCanvas(decodeTGA(bytes), { target, mode });
+  const base = document.createElement('canvas');
+  base.width = size;
+  base.height = size;
+  const compositor = createCompositor({ size, getTemplateImage: () => base });
+  const layers = [{
+    id: 'l1', type: 'image', name: 'tga', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, props: { asset: 'a1', x: 0, y: 0, w: size, h: size, rotation: 0 },
+  }];
+  const doc = { layers, spec: { layers }, assets: new Map([['a1', { image }]]) };
+  assertEqual(compositor.render({ doc }, target).length, 0);
+  return { data, out: compositor.canvas.getContext('2d').getImageData(0, 0, size, size).data };
+}
+
+test('image-import: un TGA de 32 bits conserva el RGB en el acabado y como base', () => {
+  for (const [target, mode] of [['spec', 'base'], ['spec', 'layer'], ['paint', 'base']]) {
+    const { data, out } = reimport(target, mode);
+    const expected = data.map((value, i) => (i % 4 === 3 ? 255 : value));
+    assertDeepEqual(out, expected, `${target}/${mode}`);
+  }
+  // Una capa nueva de pintura mantiene su transparencia.
+  assertEqual(reimport('paint', 'layer').out[3], 0);
 });
 
 // ---------------------------------------------------------------- ficheros
