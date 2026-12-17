@@ -1,20 +1,20 @@
 // Textos de la ayuda: tutorial, tooltips, línea de ayuda de la barra de estado y «?».
 
 export const TOUR = [
-  { id: 'car', title: 'Elige tu coche', signal: 'car',
-    text: 'Pulsa aquí para elegir el coche que vas a pintar. Cada coche guarda su propio diseño.' },
+  { id: 'car', title: 'Empieza por el coche', signal: 'car',
+    text: 'Ahora pintas el {car}. Para cambiar de coche, pulsa aquí. Cada coche guarda su propio diseño.' },
   { id: 'design', title: 'Elige un diseño y sus colores', signal: 'design',
-    text: 'Pulsa un diseño para ponerlo en el coche. Abajo cambias sus tres colores.' },
+    text: 'Pulsa un diseño para ponerlo en el coche. Abajo cambias sus colores. Cada cosa que añadas es una capa: las ves en la pestaña «Capas».' },
+  { id: 'view', title: 'Míralo en 3D', signal: null,
+    text: 'Arrastra para girar el coche y usa la rueda para acercarte. En 3D solo salen algunas piezas. Las zonas rayadas de la plantilla no se ven en 3D, pero lo que caiga en una pieza del coche sí sale en iRacing.' },
   { id: 'logo', title: 'Pon tu logo', signal: 'logo',
-    text: 'Pulsa «Logo» y elige una imagen PNG o JPG. Después haz clic donde la quieras, en la plantilla o en el coche.' },
+    text: 'Pulsa «Logo» y elige una imagen PNG o JPG. Después haz clic donde la quieras, en la plantilla o en el coche. Para moverla o cambiar su tamaño, arrástrala. Si te equivocas, Ctrl+Z.' },
   { id: 'number', title: 'Pon tu dorsal', signal: 'number',
     text: 'Pulsa «Número» y escribe de una a tres cifras. Luego eliges en qué huecos del coche va.' },
   { id: 'finish', title: 'Elige cómo brilla', signal: 'finish',
-    text: 'Pulsa «Acabado» y elige brillo, mate, metalizado o cromo. Cambia los reflejos, no los colores.' },
-  { id: 'view', title: 'Míralo en 3D', signal: null,
-    text: 'Arrastra para girar el coche y usa la rueda para acercarte. Aquí solo salen algunas piezas: las zonas rayadas de la plantilla no se ven, aunque en iRacing sí salen.' },
+    text: 'Pulsa el botón «Acabado» de arriba, junto a «Pintura», y luego uno de los acabados: brillo, mate, metalizado o cromo. Cambia los reflejos, no los colores.' },
   { id: 'export', title: 'Llévalo a iRacing', signal: 'export',
-    text: 'Pulsa «Exportar», escribe tu ID de cliente y descarga los dos ficheros. La ventana te dice dónde copiarlos.' },
+    text: 'Pulsa «Exportar», escribe tu ID de cliente y descarga los dos ficheros. La ventana te dice en qué carpeta copiarlos. Guarda también el proyecto para seguir otro día. Para repetir este tutorial, usa el botón «?» de arriba.' },
 ];
 
 export const TOUR_UI = {
@@ -73,7 +73,7 @@ export const HINTS = {
   selectWhole: 'Esta capa cubre toda la plantilla. Cambia sus colores en el panel derecho.',
   selectRaster: 'Capa pintada a mano. Para seguir pintando en ella, usa el Pincel (B).',
   pan: 'Mover la vista: arrastra la plantilla. La rueda acerca y aleja.',
-  brush: 'Pincel: arrastra para pintar; Mayús + clic en la plantilla, línea recta. Fuera del coche, gira.',
+  brush: 'Pincel: arrastra para pintar. Mayús + clic: línea recta. Fuera del coche, arrastra para girarlo.',
   brushFinish: 'Pincel de acabado: elige el acabado en el panel derecho y pinta donde lo quieras.',
   eraser: 'Borrador: arrastra para borrar lo pintado. Mayús + clic en la plantilla: línea recta.',
   eraserNoLayer: 'Borrador: antes elige en «Capas» una capa pintada con el pincel.',

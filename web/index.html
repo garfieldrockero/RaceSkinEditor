@@ -195,7 +195,7 @@
     </div>
     <div class="field">
       <label class="check"><input id="export-own-number" type="checkbox" aria-describedby="export-own-number-hint"><span>Mi skin ya lleva número</span></label>
-      <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, iRacing pone el suyo. Aún sin confirmar en iRacing.</p>
+      <p id="export-own-number-hint" class="hint">Márcala solo si tu dibujo ya lleva el dorsal. Si no, iRacing pone el suyo. Si dudas, déjala sin marcar.</p>
     </div>
     <dl class="file-list">
       <dt>Pintura</dt><dd data-field="export-paint">car_123456.tga</dd>
@@ -204,7 +204,7 @@
     <p class="hint">El ZIP lleva los mismos dos ficheros, para subirlos a Trading Paints.</p>
     <ol class="hint steps">
       <li>Descarga la pintura y el acabado.</li>
-      <li>Cópialos a la carpeta de tu coche, en Documentos\iRacing\paint.</li>
+      <li>Cópialos a la carpeta que ves abajo.</li>
       <li>En el simulador, pulsa Ctrl+R para verlos.</li>
     </ol>
     <p class="dialog-status" data-field="export-status" role="status"></p>
@@ -217,6 +217,7 @@
     <button type="button" class="btn" data-close-dialog>Cerrar</button>
     <button type="button" class="btn" data-export-action="zip">Descargar ZIP</button>
     <button type="button" class="btn btn-primary" data-export-action="tga">Descargar pintura y acabado</button>
+    <p id="export-need-id" class="hint">Escribe tu ID de cliente para descargar.</p>
   </div>
 </dialog>
 

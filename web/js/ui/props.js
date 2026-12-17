@@ -311,7 +311,10 @@ export function createPropsPanel(body, api) {
   function build(layer) {
     syncers = [];
     if (!layer) {
-      body.replaceChildren(h('p', { class: 'prop-empty', text: 'Haz clic en una capa de la lista o de la plantilla para cambiarla.' }));
+      const text = api.getTarget?.() === 'spec'
+        ? 'Sin capa elegida, el acabado va a todo el coche. Para una sola capa, elígela en la lista.'
+        : 'Haz clic en una capa de la lista o de la plantilla para cambiarla.';
+      body.replaceChildren(h('p', { class: 'prop-empty', text }));
       return;
     }
     const name = h('input', { type: 'text', class: 'input', maxlength: 200, autocomplete: 'off' });
@@ -345,7 +348,7 @@ export function createPropsPanel(body, api) {
   }
 
   function update(layer) {
-    const next = signatureOf(layer);
+    const next = `${api.getTarget?.() ?? 'paint'}|${signatureOf(layer)}`;
     if (next !== signature) {
       signature = next;
       // Los botones de añadir y quitar reconstruyen el panel: se devuelve el foco al que ocupe su sitio.

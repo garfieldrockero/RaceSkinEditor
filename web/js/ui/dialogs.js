@@ -53,7 +53,7 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber }) {
     const ownNumber = own.checked;
     const names = valid
       ? exportNames(value, { ownNumber })
-      : { paint: `${ownNumber ? 'car_num' : 'car'}_<id>.tga`, spec: 'car_spec_<id>.tga' };
+      : { paint: `${ownNumber ? 'car_num' : 'car'}_<tu ID>.tga`, spec: 'car_spec_<tu ID>.tga' };
     paintOut.textContent = names.paint;
     specOut.textContent = names.spec;
     for (const btn of buttons) btn.disabled = busy || !valid;

@@ -76,6 +76,8 @@ const carDialog = document.getElementById('dlg-car');
 const exportDialog = document.getElementById('dlg-export');
 const carButton = document.querySelector('[data-open-dialog="dlg-car"]');
 const exportButton = document.querySelector('[data-open-dialog="dlg-export"]');
+const exportCustomer = document.getElementById('export-customer');
+const exportNeedId = document.getElementById('export-need-id');
 const importDialog = document.getElementById('dlg-import');
 const confirmBox = document.getElementById('dlg-confirm');
 const importButton = document.querySelector('[data-open-dialog="dlg-import"]');
@@ -433,6 +435,7 @@ function toggleSymmetry() {
 
 const propsPanel = createPropsPanel(propsBody, {
   getLayer: selectedLayer,
+  getTarget: () => store.getState().target,
   patch: (id, patch, gesture) => dispatch({ type: 'updateLayer', id, patch, coalesce: gesture }),
   fonts: FONTS.map((font) => font.id),
   getPatterns: () => template?.patterns ?? [],
@@ -1348,6 +1351,11 @@ function bindUi() {
       if (car) remember(`ownNumber.${car.key}`, on ? '1' : '0');
     },
   });
+  const syncExportNeedId = () => {
+    exportNeedId.hidden = /^[0-9]{1,9}$/.test(exportCustomer.value);
+  };
+  exportCustomer.addEventListener('input', syncExportNeedId);
+  syncExportNeedId();
   bindImport(importDialog, { onImport });
   saveButton.addEventListener('click', saveProject);
   nameInput.addEventListener('change', () => {

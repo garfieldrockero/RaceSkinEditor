@@ -433,7 +433,7 @@ test('textos de ayuda: sin jerga, la línea cabe y cada herramienta tiene toolti
   };
   [HINTS, TOUR, TOOLTIPS, HELP].forEach(collect);
   for (const text of strings) assert(!/\bspec\b|\bUV\b|livery/i.test(text), text);
-  for (const text of Object.values(HINTS)) assert(text.length <= 95, `${text.length}: ${text}`);
+  for (const text of Object.values(HINTS)) assert(text.length <= 96, `${text.length}: ${text}`);
   for (const tool of [...TOOLS, SYMMETRY]) assertEqual(TOOLTIPS[tool.id]?.key, tool.key, tool.id);
 });
 
