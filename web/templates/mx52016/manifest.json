@@ -38,12 +38,14 @@
       "patterns/022.png",
       "patterns/023.png",
       "patterns/024.png",
-      "patterns/025.png"
+      "patterns/025.png",
+      "patterns/026.png"
     ]
   },
   "patternColors": {
     "024": ["#f2f2ee", "#15181e", "#c8102e"],
-    "025": ["#f2f2ee", "#15181e", "#c8102e"]
+    "025": ["#f2f2ee", "#15181e", "#c8102e"],
+    "026": ["#0c0a22", "#2f7fd8", "#7b3fc4"]
   },
   "layers": [
     {
