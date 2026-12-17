@@ -44,6 +44,8 @@ import { bindOrbitKeys } from './ui/viewport.js';
 import { attachTooltip, createHelpTip } from './ui/tooltips.js';
 import { createHintLine, hintFor } from './ui/hint-line.js';
 import { TOOLTIPS, HELP } from './ui/help-texts.js';
+import { createTour } from './ui/tour.js';
+import { tourSteps } from './ui/tour-steps.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const PAINT_COLORS = ['#c8102e', '#f2f2ee', '#15181e'];
@@ -83,6 +85,8 @@ const projectInput = document.getElementById('project-file');
 const emptyPanel = document.querySelector('[data-field="empty-paint"]');
 const guidesMenu = document.getElementById('guides-menu');
 const guidesButton = document.querySelector('[data-action="guides"]');
+const helpMenu = document.getElementById('help-menu');
+const helpButton = document.querySelector('[data-action="help"]');
 const alerts = createAlerts(document.querySelector('[data-field="alerts"]'));
 const nameInput = document.getElementById('project-name');
 const autosaveNote = document.querySelector('[data-field="autosave"]');
@@ -123,6 +127,7 @@ window.__app = app;
 const hintLine = createHintLine(statusbar);
 let placingHint = null; // texto del modo colocación, o null
 let symmetryTip = null;
+let tour = null; // lo crea bindUi
 
 function say(message) {
   renderStatus(statusbar, { message });
@@ -452,7 +457,9 @@ const propsPanel = createPropsPanel(propsBody, {
     isPaint: (id) => store.getState().doc.layers.some((layer) => layer.id === id),
     of: (id) => finishActions.finishOf(id),
     apply: (layer, id) => {
-      if (!paintTool.busy()) finishActions.apply(layer, id);
+      if (paintTool.busy()) return;
+      finishActions.apply(layer, id);
+      tour.notify('finish');
     },
   },
 });
@@ -463,7 +470,11 @@ const designTab = createDesignTab(document.querySelector('[data-field="gallery"]
   getStore: () => store,
   defaultColors: PAINT_COLORS,
   isReady: () => app.ready && !paintTool.busy(),
-  dispatch,
+  dispatch: (action) => {
+    const ok = dispatch(action);
+    if (ok) tour.notify('design');
+    return ok;
+  },
   showPaint: () => setTarget('paint'),
   say,
 });
@@ -473,7 +484,11 @@ const finishActions = createFinishActions(finishBox, {
   getStore: () => store,
   isReady: () => app.ready && !paintTool.busy(),
   getSelected: selectedLayer,
-  dispatch,
+  dispatch: (action) => {
+    const ok = dispatch(action);
+    if (ok) tour.notify('finish');
+    return ok;
+  },
   brushing: () => brushing(),
   setBrushColor: (color) => {
     paintTool.options.color = color;
@@ -534,6 +549,7 @@ function renderPanels() {
   app.specLayers = state.doc.spec.layers.length;
   app.revision = state.revision;
   updateHint();
+  tour?.refresh();
 }
 
 function renderGuideButtons() {
@@ -667,6 +683,7 @@ const placement = createPlacement({
   onChange: (hint) => {
     placingHint = hint;
     updateHint();
+    tour.setSuspended('placement', hint !== null);
   },
 });
 
@@ -693,6 +710,8 @@ const insert = createInsert({
   covered: (x, y) => coverage.covers(x, y, car.paintSize),
   color: () => layerColors()[1],
   layerAdded: (type) => {
+    if (type === 'image') tour.notify('logo');
+    if (type === 'number') tour.notify('number');
     tabs.show('layers');
     // Un texto recién puesto se escribe ya; lo demás deja el foco en la vista, para las flechas.
     const field = type === 'text' ? propsBody.querySelector('input.input[maxlength="200"]') : null;
@@ -935,6 +954,7 @@ function defaultDoc(entry, patterns) {
 // Devuelve true si el documento ha quedado puesto.
 async function openCar(entry, incoming = null) {
   const token = ++loadToken;
+  const previousKey = car?.key;
   const errorsBefore = app.errors.length;
   app.ready = false;
   setBusy(true);
@@ -1009,6 +1029,7 @@ async function openCar(entry, incoming = null) {
     }
     app.ready = true;
     setBusy(false);
+    if (previousKey && entry.key !== previousKey) tour.notify('car');
     if (app.errors.length === errorsBefore) say(recovered ? recoveredMessage(recovered.savedAt) : `${entry.name}: listo`);
     return true;
   } catch (e) {
@@ -1122,6 +1143,7 @@ async function onExport(kind, customerId, ownNumber) {
     say('Exportación cancelada');
     return { message: 'Exportación cancelada', path: null };
   }
+  tour.notify('export');
   say(kind === 'zip' ? 'Exportado el ZIP' : `Exportado: ${names.paint} y ${names.spec}`);
   return { message, path };
 }
@@ -1182,6 +1204,16 @@ function addFromToolbar(id) {
   else addLayer(id);
 }
 
+// Coloca un menú emergente bajo su botón, alineado a la derecha.
+function anchorMenu(menu, button) {
+  menu.addEventListener('beforetoggle', (event) => {
+    if (event.newState !== 'open') return;
+    const rect = button.getBoundingClientRect();
+    menu.style.setProperty('top', `${rect.bottom + 4}px`);
+    menu.style.setProperty('right', `${window.innerWidth - rect.right}px`);
+  });
+}
+
 // Menú «Guías»: popover nativo colocado bajo su botón, con la opacidad común a todas.
 function bindGuidesMenu() {
   const stored = Number(recall('guide-alpha'));
@@ -1196,11 +1228,37 @@ function bindGuidesMenu() {
   });
   opacity.set(guideAlpha);
   guidesMenu.querySelector('[data-field="guide-opacity"]').replaceChildren(opacity.element);
-  guidesMenu.addEventListener('beforetoggle', (event) => {
-    if (event.newState !== 'open') return;
-    const rect = guidesButton.getBoundingClientRect();
-    guidesMenu.style.setProperty('top', `${rect.bottom + 4}px`);
-    guidesMenu.style.setProperty('right', `${window.innerWidth - rect.right}px`);
+  anchorMenu(guidesMenu, guidesButton);
+}
+
+// Menú «Ayuda». Va antes que bindDialogs: el menú se cierra (y el foco vuelve a «Ayuda») antes de que
+// se abra el diálogo de atajos, para que al cerrarlo el foco no caiga en un botón escondido.
+function bindHelpMenu() {
+  anchorMenu(helpMenu, helpButton);
+  for (const item of helpMenu.querySelectorAll('[data-open-dialog]')) {
+    item.addEventListener('click', () => helpMenu.hidePopover());
+  }
+  helpMenu.querySelector('[data-action="tour"]').addEventListener('click', () => {
+    helpMenu.hidePopover();
+    placement.cancel(); // colocando, la burbuja no se vería
+    if (tour.isOpen()) tour.focus();
+    else tour.start();
+  });
+}
+
+function createEditorTour() {
+  return createTour(document.body, {
+    steps: tourSteps({
+      showTab: (name) => tabs.show(name),
+      ensureSplit: () => {
+        if (viewport.dataset.view === '2d') setViewMode(viewport, 'split');
+      },
+      showPaint: () => setTarget('paint'),
+      isFinishMode: () => store?.getState().target === 'spec',
+    }),
+    storage: { get: recall, set: remember },
+    helpButton,
+    say,
   });
 }
 
@@ -1232,7 +1290,7 @@ function bindTooltips() {
   }
   const below = {
     car: carButton, undo: undoButton, redo: redoButton, import: importButton, open: openButton,
-    save: saveButton, export: exportButton, guides: guidesButton,
+    save: saveButton, help: helpButton, export: exportButton, guides: guidesButton,
     view3d: document.querySelector('[data-view-mode="3d"]'),
     view2d: document.querySelector('[data-view-mode="2d"]'),
     viewSplit: document.querySelector('[data-view-mode="split"]'),
@@ -1252,6 +1310,8 @@ function bindUi() {
   renderToolbar(toolbar, { onAdd: addFromToolbar, onMode: setTool, onSymmetry: toggleSymmetry });
   bindTooltips();
   bindFinishHelp();
+  tour = createEditorTour();
+  bindHelpMenu();
   updateHint();
   bindGuidesMenu();
   bindEmptyPanel();
@@ -1352,6 +1412,7 @@ async function start() {
   carButton.disabled = false;
   const last = recall('car');
   await openCar(cars.find((entry) => entry.key === last) ?? cars[0]);
+  if (app.ready) tour.startIfFirstTime();
 }
 
 start();

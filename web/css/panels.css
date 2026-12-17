@@ -75,6 +75,40 @@
 .help-tip:popover-open { display: grid; gap: var(--sp-1); }
 .help-tip h3 { font-size: var(--fs-sm); font-weight: 600; }
 
+/* Tutorial: anillo sobre el control y burbuja al lado; los coloca el JS. */
+.tour-ring, .tour-bubble { position: fixed; inset: auto; margin: 0; }
+.tour-ring {
+  padding: 0;
+  overflow: visible;
+  border: 2px solid var(--accent);
+  border-radius: var(--r-md);
+  background: transparent;
+  box-shadow: 0 0 0 3px var(--surface-canvas);
+  pointer-events: none;
+  transition: left var(--dur-slow) var(--ease), top var(--dur-slow) var(--ease),
+    inline-size var(--dur-slow) var(--ease), block-size var(--dur-slow) var(--ease);
+}
+.tour-bubble {
+  inline-size: 300px;
+  max-block-size: calc(100dvh - 16px);
+  padding: var(--sp-3);
+  overflow: auto;
+  border: 1px solid var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  font-size: var(--fs-sm);
+}
+.tour-bubble:popover-open { display: grid; gap: var(--sp-2); }
+.tour-bubble h2 { margin-block-end: var(--sp-1); font-size: var(--fs-lg); font-weight: 600; }
+.tour-count { color: var(--text-muted); font-size: var(--fs-xs); }
+.tour-done { display: flex; align-items: center; gap: var(--sp-1); color: var(--ok); font-weight: 600; }
+.tour-done:empty { margin-block-start: calc(-1 * var(--sp-2)); }
+.tour-bubble > .btn { justify-self: start; }
+.tour-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-1); }
+.tour-foot > [data-tour="skip"] { margin-inline-end: auto; }
+
 /* Ayuda de la barra de estado y de los paneles */
 .status-hint {
   flex: 1;

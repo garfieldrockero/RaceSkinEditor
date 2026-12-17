@@ -12,6 +12,7 @@ import { hintFor, createHintLine } from '../ui/hint-line.js';
 import { attachTooltip, createHelpTip } from '../ui/tooltips.js';
 import { HINTS, TOUR, TOOLTIPS, HELP } from '../ui/help-texts.js';
 import { TOOLS, SYMMETRY } from '../ui/toolbar.js';
+import { createTour } from '../ui/tour.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -506,4 +507,124 @@ test('createHelpTip: el botón apunta al panel y hay un párrafo por línea', ()
   assertEqual(help.panel.getAttribute('popover'), 'auto');
   assertEqual(help.panel.querySelectorAll('p').length, HELP.finish.length);
   assertEqual(help.panel.querySelector('h3').textContent, HELP.finishTitle);
+});
+
+// Tutorial de dos pasos sobre dos botones, con el almacenamiento en un Map. `cleanup` lo desmonta.
+function tourFixture(stored) {
+  const root = mount(document.createElement('div'));
+  const targets = [document.createElement('button'), document.createElement('button')];
+  const helpButton = document.createElement('button');
+  root.append(...targets, helpButton);
+  const log = [];
+  const said = [];
+  const storage = new Map(stored);
+  const steps = targets.map((target, i) => ({
+    id: `s${i}`, title: `Paso ${i}`, text: 'Texto', signal: `signal${i}`, sides: ['bottom'], align: 'center',
+    target: () => target,
+    enter: () => log.push(`enter${i}`),
+    leave: () => log.push(`leave${i}`),
+  }));
+  const tour = createTour(root, {
+    steps, storage: { get: (key) => storage.get(key), set: (key, value) => storage.set(key, value) },
+    helpButton, say: (message) => said.push(message),
+  });
+  const bubble = root.querySelector('.tour-bubble');
+  const part = (name) => bubble.querySelector(`[data-tour="${name}"]`);
+  return {
+    tour, log, said, storage, helpButton, bubble,
+    skip: part('skip'), back: part('back'), next: part('next'),
+    shown: () => bubble.matches(':popover-open'),
+    done: () => bubble.querySelector('.tour-done').textContent,
+    cleanup: () => { tour.close(); root.remove(); },
+  };
+}
+
+const escapeOn = (element) => element.dispatchEvent(
+  new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+test('tour: se abre solo la primera vez', () => {
+  const seen = tourFixture([['tutorial', '1']]);
+  seen.tour.startIfFirstTime();
+  assert(!seen.tour.isOpen() && !seen.shown());
+  seen.cleanup();
+  const fresh = tourFixture();
+  fresh.tour.startIfFirstTime();
+  assert(fresh.tour.isOpen() && fresh.shown());
+  fresh.cleanup();
+});
+
+test('tour: Siguiente y Atrás recorren los pasos con leave y enter en orden', () => {
+  const t = tourFixture();
+  t.tour.start();
+  assertEqual(document.activeElement, t.next);
+  assert(t.back.disabled);
+  assertEqual(t.next.textContent, 'Siguiente');
+  t.next.click();
+  assertEqual(t.bubble.dataset.step, 's1');
+  assert(!t.back.disabled);
+  assertEqual(t.next.textContent, 'Terminar');
+  t.back.focus();
+  t.back.click();
+  assertEqual(t.bubble.dataset.step, 's0');
+  assertEqual(document.activeElement, t.next);
+  assertDeepEqual(t.log, ['enter0', 'leave0', 'enter1', 'leave1', 'enter0']);
+  t.cleanup();
+});
+
+test('tour: Saltar y Terminar lo marcan visto, lo esconden y devuelven el foco a Ayuda', () => {
+  for (const finish of [false, true]) {
+    const t = tourFixture();
+    t.tour.start();
+    if (finish) t.next.click();
+    const button = finish ? t.next : t.skip;
+    button.focus();
+    button.click();
+    assert(!t.tour.isOpen() && !t.shown());
+    assertEqual(t.storage.get('tutorial'), '1');
+    assertEqual(document.activeElement, t.helpButton);
+    assertEqual(t.said.length, 1);
+    t.cleanup();
+  }
+});
+
+test('tour: notify marca «Hecho» el paso de su señal, también si se hizo antes de llegar', () => {
+  const t = tourFixture();
+  t.tour.notify('signal0');
+  t.tour.start();
+  assertEqual(t.done(), '');
+  t.tour.notify('signal1');
+  assertEqual(t.done(), '');
+  t.tour.notify('signal0');
+  assertEqual(t.done(), 'Hecho');
+  t.next.click();
+  assertEqual(t.done(), 'Hecho');
+  t.cleanup();
+});
+
+test('tour: Escape lo cierra solo con el foco dentro de la burbuja', () => {
+  const t = tourFixture();
+  t.tour.start();
+  escapeOn(document.body);
+  assert(t.tour.isOpen());
+  escapeOn(t.next);
+  assert(!t.tour.isOpen());
+  t.cleanup();
+});
+
+test('tour: se esconde mientras está suspendido o hay un diálogo abierto', async () => {
+  const t = tourFixture();
+  t.tour.start();
+  t.tour.setSuspended('placement', true);
+  assert(!t.shown() && t.tour.isOpen());
+  t.tour.setSuspended('placement', false);
+  assert(t.shown());
+  const dialog = mount(document.createElement('dialog'));
+  dialog.showModal();
+  await wait(0);
+  assert(!t.shown(), 'con diálogo');
+  dialog.close();
+  await wait(0);
+  assert(t.shown(), 'al cerrarlo');
+  dialog.remove();
+  t.cleanup();
 });

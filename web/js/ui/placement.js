@@ -85,9 +85,12 @@ export function createPlacement({ viewport, getViewer, view2d, say, onChange = (
 
   // En captura: Escape cancela la colocación y no llega a quitar además la selección.
   document.addEventListener('keydown', (event) => {
-    if (!session || event.key !== 'Escape' || document.querySelector('dialog[open], [popover]:popover-open')) return;
+    // El tutorial (manual) y los tooltips (hint) no cuentan: no deben quedarse con el Escape.
+    if (!session || event.key !== 'Escape'
+      || document.querySelector('dialog[open], [popover]:not([popover="manual"], [popover="hint"]):popover-open')) return;
     event.preventDefault();
     event.stopPropagation();
+    for (const tip of document.querySelectorAll('[popover="hint"]:popover-open')) tip.hidePopover();
     cancel();
   }, true);
 

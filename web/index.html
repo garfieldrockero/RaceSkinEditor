@@ -35,7 +35,7 @@
   <button type="button" class="btn" data-open-dialog="dlg-import" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-import"></use></svg><span class="header-label">Importar</span></button>
   <button type="button" class="btn" data-action="open" title="Abrir un proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-folder"></use></svg><span>Abrir</span></button>
   <button type="button" class="btn" data-action="save" title="Guardar el proyecto (.skinproj)" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-save"></use></svg><span>Guardar<span class="header-label"> proyecto</span></span></button>
-  <button type="button" class="btn" data-open-dialog="dlg-shortcuts" aria-haspopup="dialog" title="Atajos de teclado"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-keyboard"></use></svg><span class="header-label">Atajos</span></button>
+  <button type="button" class="btn" data-action="help" popovertarget="help-menu" aria-label="Ayuda"><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-help"></use></svg><span class="header-label">Ayuda</span></button>
   <button type="button" class="btn btn-primary" data-open-dialog="dlg-export" aria-haspopup="dialog" disabled><svg class="icon" aria-hidden="true" focusable="false"><use href="/assets/icons.svg#i-export"></use></svg><span>Exportar</span></button>
 </header>
 
@@ -139,6 +139,10 @@
 </div>
 
 <div id="add-menu" class="menu" popover aria-label="Tipo de capa"></div>
+<div id="help-menu" class="menu" popover aria-label="Ayuda">
+  <button type="button" class="menu-item" data-action="tour">Ver el tutorial</button>
+  <button type="button" class="menu-item" data-open-dialog="dlg-shortcuts" aria-haspopup="dialog">Atajos de teclado</button>
+</div>
 <div id="guides-menu" class="menu guides-menu" popover role="group" aria-labelledby="guides-menu-title">
   <h2 id="guides-menu-title" class="menu-title">Guías</h2>
   <p class="hint">Dibujos de la plantilla oficial para colocar cosas. Solo los ves tú: no se exportan.</p>
