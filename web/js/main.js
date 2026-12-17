@@ -44,7 +44,7 @@ import { pieceAt, pieceCenter, parseParts } from './editor/parts.js';
 import { createPlacement } from './ui/placement.js';
 import { createInsert, isTyping, halfTurn, turnPatch } from './ui/insert.js';
 import { createNumberDialog } from './ui/number-dialog.js';
-import { bindModelDialog } from './ui/model-dialog.js';
+import { bindModelDialog, createModelProgress } from './ui/model-dialog.js';
 import { bindOrbitKeys } from './ui/viewport.js';
 import { attachTooltip, createHelpTip } from './ui/tooltips.js';
 import { createHintLine, hintFor } from './ui/hint-line.js';
@@ -77,6 +77,7 @@ const canvas2d = document.querySelector('#view-2d canvas');
 const pane3d = document.getElementById('view-3d');
 const pane2d = document.getElementById('view-2d');
 const modelEmpty = document.querySelector('[data-field="model-empty"]');
+const modelLoadProgress = createModelProgress(document.querySelector('[data-field="model-load"]'));
 const propsBody = document.querySelector('[data-field="props-body"]');
 const error3d = document.querySelector('[data-field="viewer-error"]');
 const imageInput = document.getElementById('image-file');
@@ -988,6 +989,7 @@ async function openCar(entry, incoming = null) {
   const errorsBefore = app.errors.length;
   app.ready = false;
   setBusy(true);
+  modelLoadProgress.reset();
   placement.cancel();
   paintTool.cancel();
   say(`Cargando ${entry.name}…`);
@@ -1054,12 +1056,19 @@ async function openCar(entry, incoming = null) {
         }
         if (token !== loadToken) return false;
       }
+      let loadBarActive = false;
       try {
         let modelPartial = false;
         if (record) {
+          loadBarActive = true;
+          modelLoadProgress.reset();
+          await modelLoadProgress.step('Cargando el modelo…', 20);
+          if (token !== loadToken) return false;
           const source = record.format === 'obj'
             ? { kind: 'obj', text: new TextDecoder().decode(record.bytes) }
             : { kind: 'glb', bytes: new Uint8Array(record.bytes) };
+          await modelLoadProgress.step('Montando el 3D…', 55);
+          if (token !== loadToken) return false;
           await viewer.loadCar(entry, source, { paint: record.paint });
           if (token !== loadToken) return false;
           error3d.hidden = true;
@@ -1085,6 +1094,7 @@ async function openCar(entry, incoming = null) {
           }
           template.parts = parts;
           app.partsCount = parts.pieces.length;
+          await modelLoadProgress.step('Montando el 3D…', 100);
         } else if (modelFiles.has(entry.key)) {
           const local = modelFiles.get(entry.key);
           modelPartial = Boolean(local.partial);
@@ -1109,9 +1119,12 @@ async function openCar(entry, incoming = null) {
           }
         }
       } catch (e) {
+        if (loadBarActive && token === loadToken) modelLoadProgress.hide();
         if (token !== loadToken) return false;
         app.modelSource = 'none';
         showViewerError(e.message);
+      } finally {
+        if (loadBarActive && token === loadToken) modelLoadProgress.hide();
       }
     }
     app.ready = true;
@@ -1159,17 +1172,27 @@ async function onModelOpen() {
   modelDialog.open({ carName: entry.name, hasSaved });
 }
 
-async function onModelFiles(files) {
+async function onModelFiles(files, progress) {
   if (!car || !viewer) throw new Error('el coche todavía se está cargando.');
   const entry = car;
   const token = ++modelLoadToken;
   pendingModel = null;
-  const pending = await readModelFiles(files);
+  const pending = await readModelFiles(files, {
+    onRead: (fraction) => progress?.read?.(fraction),
+    onCheck: async () => {
+      progress?.read?.(1);
+      await progress?.stage?.('check');
+    },
+  });
+  if (token !== modelLoadToken || car !== entry) return;
+  await progress?.stage?.('mount');
   if (token !== modelLoadToken || car !== entry) return;
   const source = pending.format === 'obj'
     ? { kind: 'obj', text: new TextDecoder().decode(pending.bytes) }
     : { kind: 'glb', bytes: pending.bytes };
   const info = await viewer.loadCar(entry, source, {});
+  if (token !== modelLoadToken || car !== entry) return;
+  await progress?.stage?.('parts');
   if (token !== modelLoadToken || car !== entry) return;
   pendingModel = pending;
   modelDirty = true;

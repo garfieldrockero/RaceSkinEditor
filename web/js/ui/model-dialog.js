@@ -1,6 +1,81 @@
 // Diálogo «Modelo 3D»: elegir el modelo del coche y qué materiales se pintan.
 import { h } from './dom.js';
 
+const PICK_LABEL = 'Elige el modelo (.glb, o .gltf con su .bin, u .obj)';
+const PICK_AGAIN = 'Elegir otro modelo…';
+const READ_TEXT = 'Leyendo el fichero…';
+const PHASE_TEXT = {
+  check: 'Comprobando…',
+  mount: 'Montando el 3D…',
+  parts: 'Calculando piezas…',
+  done: 'Listo',
+};
+const PHASE_PERCENT = { check: 40, mount: 55, parts: 90, done: 100 };
+const READ_MAX_PERCENT = 40;
+const HIDE_DELAY_MS = 600;
+
+function nextFrame() {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => resolve());
+    else setTimeout(resolve, 0);
+  });
+}
+
+function clampPercent(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.max(0, Math.min(100, number));
+}
+
+// Barra de progreso con role=progressbar. `root` contiene [data-field="model-progress-bar"],
+// [data-field="model-progress-fill"] y [data-field="model-progress-text"].
+export function createModelProgress(root) {
+  const bar = root?.querySelector?.('[data-field="model-progress-bar"]') ?? null;
+  const fill = root?.querySelector?.('[data-field="model-progress-fill"]') ?? null;
+  const textEl = root?.querySelector?.('[data-field="model-progress-text"]') ?? null;
+  let lastPercent = null;
+
+  function show(text, percent) {
+    if (!root) return;
+    const value = clampPercent(percent);
+    const label = text == null ? '' : String(text);
+    root.hidden = false;
+    if (textEl) textEl.textContent = label;
+    if (bar) {
+      bar.setAttribute('aria-valuenow', String(Math.round(value)));
+      bar.setAttribute('aria-valuetext', label);
+    }
+    if (fill && value !== lastPercent) {
+      fill.style.setProperty('--model-progress', `${value}%`);
+      lastPercent = value;
+    }
+  }
+
+  function reset() {
+    lastPercent = 0;
+    if (!root) return;
+    root.hidden = true;
+    if (fill) fill.style.setProperty('--model-progress', '0%');
+    if (bar) {
+      bar.setAttribute('aria-valuenow', '0');
+      bar.setAttribute('aria-valuetext', '');
+    }
+    if (textEl) textEl.textContent = '';
+  }
+
+  return {
+    reset,
+    show,
+    async step(text, percent) {
+      show(text, percent);
+      await nextFrame();
+    },
+    hide() {
+      if (root) root.hidden = true;
+    },
+  };
+}
+
 function partOption(material) {
   const name = String(material?.name ?? '');
   const share = Number(material?.share) || 0;
@@ -14,7 +89,7 @@ function partOption(material) {
 }
 
 // bindModelDialog(root, handlers)
-//   handlers: { onOpen?, onFiles(files) -> Promise, onToggle(names), onSave(names) -> Promise,
+//   handlers: { onOpen?, onFiles(files, progress) -> Promise, onToggle(names), onSave(names) -> Promise,
 //               onRemove() -> Promise, onCancel() }
 export function bindModelDialog(root, handlers = {}) {
   const dialog = root?.matches?.('#dlg-model') ? root : root?.querySelector?.('#dlg-model');
@@ -23,18 +98,55 @@ export function bindModelDialog(root, handlers = {}) {
     ? document.querySelectorAll('[data-open-model]')
     : root.querySelectorAll('[data-open-model]');
   const carNameEl = dialog.querySelector('[data-field="model-car"]');
+  const label = dialog.querySelector('[data-field="model-file-label"]');
   const input = dialog.querySelector('[data-field="model-file"]');
   const status = dialog.querySelector('[data-field="model-status"]');
   const parts = dialog.querySelector('[data-field="model-parts"]');
   const list = dialog.querySelector('[data-field="model-part-list"]');
   const removeButton = dialog.querySelector('[data-model-action="remove"]');
   const saveButton = dialog.querySelector('[data-model-action="save"]');
+  const progressBar = createModelProgress(dialog.querySelector('[data-field="model-progress"]'));
   let loaded = false;
+  let hasModel = false;
   let busy = false;
   let closedByAction = false;
+  let hideTimer = null;
+  let lastReadPercent = -1;
 
   const checkedNames = () =>
     [...list.querySelectorAll('input[type="checkbox"]:checked')].map((box) => box.value);
+
+  function clearHideTimer() {
+    if (hideTimer !== null) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+  }
+
+  function updateLabel() {
+    if (label) label.textContent = hasModel ? PICK_AGAIN : PICK_LABEL;
+  }
+
+  const progress = {
+    reset() {
+      lastReadPercent = -1;
+      progressBar.reset();
+    },
+    read(fraction) {
+      const value = Math.max(0, Math.min(1, Number(fraction) || 0));
+      const percent = value * READ_MAX_PERCENT;
+      const rounded = Math.round(percent);
+      if (rounded === lastReadPercent) return;
+      lastReadPercent = rounded;
+      progressBar.show(READ_TEXT, percent);
+    },
+    stage(name) {
+      const text = PHASE_TEXT[name];
+      if (text === undefined) return Promise.resolve();
+      return progressBar.step(text, PHASE_PERCENT[name]);
+    },
+    hide: () => progressBar.hide(),
+  };
 
   function sync() {
     if (input) input.disabled = busy;
@@ -50,6 +162,8 @@ export function bindModelDialog(root, handlers = {}) {
   function showParts(materials = []) {
     const items = Array.isArray(materials) ? materials : [];
     loaded = true;
+    hasModel = true;
+    updateLabel();
     list.replaceChildren();
     for (const material of items) list.append(partOption(material));
     parts.hidden = false;
@@ -62,14 +176,18 @@ export function bindModelDialog(root, handlers = {}) {
   }
 
   function open({ carName = '', hasSaved = false } = {}) {
+    clearHideTimer();
     loaded = false;
+    hasModel = Boolean(hasSaved);
     busy = false;
     closedByAction = false;
     carNameEl.textContent = String(carName ?? '');
+    updateLabel();
     setStatus('', false);
     input.value = '';
     list.replaceChildren();
     parts.hidden = true;
+    progress.reset();
     if (removeButton) removeButton.hidden = !hasSaved;
     saveButton.disabled = true;
     sync();
@@ -85,16 +203,28 @@ export function bindModelDialog(root, handlers = {}) {
   }
 
   input.addEventListener('change', async () => {
+    const files = [...input.files];
+    input.value = '';
+    clearHideTimer();
     saveButton.disabled = true;
     busy = true;
     loaded = false;
     setStatus('Cargando…', false);
     sync();
+    progress.reset();
+    progressBar.show(READ_TEXT, 0);
     try {
-      await handlers.onFiles?.([...input.files]);
+      await handlers.onFiles?.(files, progress);
       loaded = true;
+      await progress.stage('done');
+      clearHideTimer();
+      hideTimer = setTimeout(() => {
+        hideTimer = null;
+        progressBar.hide();
+      }, HIDE_DELAY_MS);
     } catch (error) {
       loaded = false;
+      progressBar.hide();
       setStatus(error?.message ?? String(error), true);
     } finally {
       busy = false;
@@ -142,6 +272,8 @@ export function bindModelDialog(root, handlers = {}) {
   });
 
   dialog.addEventListener('close', () => {
+    clearHideTimer();
+    progressBar.hide();
     if (!closedByAction) handlers.onCancel?.();
   });
 

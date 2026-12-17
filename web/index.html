@@ -63,6 +63,12 @@
     <section id="view-3d" class="pane" aria-label="Vista 3D del coche">
       <span class="pane-tag">Vista 3D</span>
       <canvas class="pane-canvas canvas-3d" tabindex="0" role="application" aria-label="Coche en 3D con la skin aplicada. Las flechas giran la vista 15 grados (5 con Mayús), más y menos acercan y alejan, cero vuelve a la vista de tres cuartos."></canvas>
+      <div class="model-progress model-load-bar" data-field="model-load" hidden>
+        <div class="model-progress-track" role="progressbar" aria-label="Carga del modelo 3D" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="" data-field="model-progress-bar">
+          <div class="model-progress-fill" data-field="model-progress-fill"></div>
+        </div>
+        <span class="model-progress-text" data-field="model-progress-text"></span>
+      </div>
       <p class="pane-note" data-field="coverage" hidden></p>
       <p class="pane-error" data-field="viewer-error" hidden></p>
       <div class="pane-empty" data-field="model-empty" hidden>
@@ -283,8 +289,14 @@
   </div>
   <div class="dialog-body">
     <div class="field">
-      <label class="field-label" for="model-file">Elige el modelo (.glb, o .gltf con su .bin, u .obj)</label>
+      <label class="field-label" for="model-file" data-field="model-file-label">Elige el modelo (.glb, o .gltf con su .bin, u .obj)</label>
       <input id="model-file" class="input model-file" type="file" multiple accept=".glb,.gltf,.bin,.obj" data-field="model-file">
+      <div class="model-progress" data-field="model-progress" hidden>
+        <div class="model-progress-track" role="progressbar" aria-label="Carga del modelo 3D" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="" data-field="model-progress-bar">
+          <div class="model-progress-fill" data-field="model-progress-fill"></div>
+        </div>
+        <span class="model-progress-text" data-field="model-progress-text"></span>
+      </div>
       <p class="hint">La pintura solo encaja si el modelo usa las UV de la plantilla oficial del coche.</p>
     </div>
     <p class="dialog-status" data-field="model-status" role="status"></p>

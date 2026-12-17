@@ -454,3 +454,42 @@ details[open] > summary > .icon { rotate: 0deg; }
 .model-part-text { display: grid; gap: 2px; min-inline-size: 0; }
 .model-part-name { overflow-wrap: anywhere; }
 [data-field="model-parts"][hidden], [data-model-action="remove"][hidden] { display: none; }
+
+/* Barra de progreso del modelo 3D (diálogo y panel 3D) */
+.model-progress { display: grid; gap: var(--sp-1); min-inline-size: 0; }
+.model-progress[hidden] { display: none; }
+.model-progress-track {
+  block-size: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-sunken);
+}
+.model-progress-fill {
+  block-size: 100%;
+  inline-size: var(--model-progress, 0%);
+  border-radius: inherit;
+  background: var(--accent);
+  transition: inline-size var(--dur-progress) var(--ease);
+}
+.model-progress-text { color: var(--text-muted); font-size: var(--fs-xs); }
+.model-load-bar {
+  position: absolute;
+  inset-block-end: var(--sp-3);
+  inset-inline-start: 50%;
+  z-index: 2;
+  inline-size: min(260px, calc(100% - 2 * var(--sp-3)));
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface-panel);
+  box-shadow: var(--shadow-pop);
+  translate: -50% 0;
+  pointer-events: none;
+}
+.model-load-bar[hidden] { display: none; }
+.model-load-bar .model-progress-track { block-size: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .model-progress-fill { transition: none; }
+}

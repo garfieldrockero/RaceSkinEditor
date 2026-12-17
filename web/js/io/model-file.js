@@ -75,18 +75,63 @@ function extensionOf(file) {
   return dot >= 0 ? name.slice(dot + 1).toLowerCase() : '';
 }
 
-async function readBytes(file) {
-  if (!file || typeof file.arrayBuffer !== 'function') {
-    throw invalid('No se pudo leer uno de los ficheros del modelo.');
-  }
-  let buffer;
+async function readStreamBytes(file, onProgress) {
+  let reader;
   try {
-    buffer = await file.arrayBuffer();
+    reader = file.stream().getReader();
   } catch (_e) {
     throw invalid('No se pudo leer uno de los ficheros del modelo.');
   }
-  const bytes = toUint8(buffer);
-  if (bytes === null) throw invalid('No se pudo leer uno de los ficheros del modelo.');
+  const chunks = [];
+  let loaded = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || typeof value.byteLength !== 'number') continue;
+      if (loaded + value.byteLength > MODEL_LIMITS.file) {
+        try {
+          await reader.cancel();
+        } catch (_e) {
+          // el flujo ya está cerrado
+        }
+        throw invalid('Uno de los ficheros del modelo ocupa más de 64 MB y no se puede abrir.');
+      }
+      chunks.push(value);
+      loaded += value.byteLength;
+      onProgress?.(loaded);
+    }
+  } catch (error) {
+    if (error instanceof IoError) throw error;
+    throw invalid('No se pudo leer uno de los ficheros del modelo.');
+  }
+  const bytes = new Uint8Array(loaded);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+async function readBytes(file, onProgress) {
+  if (!file || (typeof file.stream !== 'function' && typeof file.arrayBuffer !== 'function')) {
+    throw invalid('No se pudo leer uno de los ficheros del modelo.');
+  }
+  let bytes;
+  if (typeof file.stream === 'function') {
+    bytes = await readStreamBytes(file, onProgress);
+  } else {
+    let buffer;
+    try {
+      buffer = await file.arrayBuffer();
+    } catch (_e) {
+      throw invalid('No se pudo leer uno de los ficheros del modelo.');
+    }
+    bytes = toUint8(buffer);
+    if (bytes === null) throw invalid('No se pudo leer uno de los ficheros del modelo.');
+    onProgress?.(bytes.length);
+  }
   if (bytes.length > MODEL_LIMITS.file) {
     throw invalid('Uno de los ficheros del modelo ocupa más de 64 MB y no se puede abrir.');
   }
@@ -582,7 +627,9 @@ export function sanitizeGlb(bytes) {
   return sanitizeGlbBytes(data);
 }
 
-async function gltfToGlb(file, otherFiles) {
+async function gltfToGlb(file, otherFiles, hooks = {}) {
+  const track = typeof hooks.track === 'function' ? hooks.track : null;
+  const onCheck = typeof hooks.onCheck === 'function' ? hooks.onCheck : null;
   const declaredSize = file?.size;
   if (typeof declaredSize !== 'number' || !Number.isFinite(declaredSize) || declaredSize < 0) {
     throw invalid('No se pudo leer uno de los ficheros del modelo.');
@@ -590,7 +637,7 @@ async function gltfToGlb(file, otherFiles) {
   if (declaredSize > MODEL_LIMITS.json) {
     throw invalid(GLTF_TOO_BIG);
   }
-  const raw = await readBytes(file);
+  const raw = await readBytes(file, track ? track(file) : null);
   if (raw.length > MODEL_LIMITS.json) {
     throw invalid(GLTF_TOO_BIG);
   }
@@ -679,7 +726,7 @@ async function gltfToGlb(file, otherFiles) {
       }
       const match = otherFiles.find((candidate) => fileName(candidate) === uri);
       if (!match) throw invalid(`Falta el fichero ${label} del modelo.`);
-      if (!cache.has(match)) cache.set(match, await readBytes(match));
+      if (!cache.has(match)) cache.set(match, await readBytes(match, track ? track(match) : null));
       source = cache.get(match);
       if (source.length < byteLength) throw invalid(`El fichero ${label} del modelo está incompleto.`);
     }
@@ -688,6 +735,7 @@ async function gltfToGlb(file, otherFiles) {
 
   const glb = packGlb(json, merged, true);
   if (glb.length > MODEL_LIMITS.file) throw invalid(MODEL_TOO_BIG);
+  await onCheck?.();
   return sanitizeGlb(glb);
 }
 
@@ -695,9 +743,12 @@ async function gltfToGlb(file, otherFiles) {
  * Lee los ficheros elegidos para importar un modelo: un .glb, un .gltf con su .bin o un .obj.
  * Comprueba los tamaños antes de leer nada. Rechaza con IoError('model_invalid').
  * @param {ArrayLike<File|Blob>} files
+ * @param {{ onRead?: (fraction: number) => void, onCheck?: () => void|Promise<void> }} [options]
  * @returns {Promise<{name: string, format: 'glb'|'obj', bytes: Uint8Array}>}
  */
-export async function readModelFiles(files) {
+export async function readModelFiles(files, options = {}) {
+  const onRead = typeof options?.onRead === 'function' ? options.onRead : null;
+  const onCheck = typeof options?.onCheck === 'function' ? options.onCheck : null;
   let list;
   if (Array.isArray(files)) list = files;
   else if (files !== null && files !== undefined && typeof files[Symbol.iterator] === 'function') list = Array.from(files);
@@ -728,16 +779,31 @@ export async function readModelFiles(files) {
   const name = fileName(main);
   const ext = extensionOf(main);
 
+  let readDone = 0;
+  const track = (file) => {
+    let last = 0;
+    return (loaded) => {
+      const safe = Number.isFinite(loaded) ? Math.max(0, loaded) : 0;
+      readDone += Math.max(0, safe - last);
+      last = safe;
+      if (!onRead) return;
+      const fraction = totalSize > 0 ? Math.min(1, readDone / totalSize) : 1;
+      onRead(fraction);
+    };
+  };
+
   if (ext === 'glb') {
-    const bytes = await readBytes(main);
+    const bytes = await readBytes(main, track(main));
+    if (onCheck) await onCheck();
     return { name, format: 'glb', bytes: sanitizeGlb(bytes) };
   }
   if (ext === 'gltf') {
     const others = list.filter((file) => file !== main);
-    const bytes = await gltfToGlb(main, others);
+    const bytes = await gltfToGlb(main, others, { track, onCheck });
     return { name, format: 'glb', bytes };
   }
-  const bytes = await readBytes(main);
+  const bytes = await readBytes(main, track(main));
+  if (onCheck) await onCheck();
   checkObjBytes(bytes);
   return { name, format: 'obj', bytes };
 }

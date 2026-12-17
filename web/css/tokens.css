@@ -78,6 +78,7 @@
   /* Movimiento */
   --dur: 120ms;
   --dur-slow: 180ms;
+  --dur-progress: 250ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
 
   /* Tamaños */
