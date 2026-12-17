@@ -11,12 +11,13 @@
 // queda girada 180°, como en las plantillas oficiales; con rotation r, 180 - r). 'espejo' dibuja el reflejo
 // puro de todo el contenido, sin ese giro extra: simétrico como en un espejo.
 
-import { BLEND_MODES } from '../io/project.js';
+import { BLEND_MODES, normalizeTint } from '../io/project.js';
 import { FONT_CSS, SPEC_BASE_FILE, patternFile, validateLayerProps } from './layers.js';
 
 const BLEND_SET = new Set(BLEND_MODES);
 const RECOLORED_CACHE = 4; // cada entrada de 2048x2048 son 16 MiB
 const SOURCE_CACHE = 2;
+const TINTED_CACHE = 4; // siluetas teñidas de capas de imagen, por imagen, tamaño y color
 const DEG = Math.PI / 180;
 
 function parseColor(hex) {
@@ -68,6 +69,7 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
   let mirrored = null; // capa y reflejo juntos, cuando hay opacidad o fusión
   const sources = []; // { image, data: ImageData }
   const recolored = []; // { image, key, canvas }
+  const tinted = []; // { image, key, canvas }
   // Composición de las primeras capas, las que no cambiaron entre los dos últimos renders.
   let below = null; // { canvas, parts, warnings }
   let lastParts = [];
@@ -106,6 +108,34 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
     out.getContext('2d').putImageData(pixels, 0, 0);
     recolored.unshift({ image, key, canvas: out });
     return out;
+  }
+
+  // Silueta de la imagen con el color de tinte y su transparencia original, en un canvas del tamaño
+  // de la caja (acotado al lienzo). El alfa se conserva con 'source-in'.
+  function tintedImage(image, width, height, color) {
+    const cw = Math.max(1, Math.min(Math.ceil(width), size));
+    const ch = Math.max(1, Math.min(Math.ceil(height), size));
+    const key = `${cw}x${ch}:${color.toLowerCase()}`;
+    const at = tinted.findIndex((entry) => entry.image === image && entry.key === key);
+    if (at >= 0) {
+      const [hit] = tinted.splice(at, 1);
+      tinted.unshift(hit);
+      return hit.canvas;
+    }
+    const tmp = tinted.length >= TINTED_CACHE ? tinted.pop().canvas : newCanvas(1);
+    if (tmp.width !== cw) tmp.width = cw;
+    if (tmp.height !== ch) tmp.height = ch;
+    const t = tmp.getContext('2d');
+    t.setTransform(1, 0, 0, 1, 0, 0);
+    t.globalAlpha = 1;
+    t.globalCompositeOperation = 'source-over';
+    t.clearRect(0, 0, cw, ch);
+    t.drawImage(image, 0, 0, cw, ch);
+    t.globalCompositeOperation = 'source-in';
+    t.fillStyle = color;
+    t.fillRect(0, 0, cw, ch);
+    tinted.unshift({ image, key, canvas: tmp });
+    return tmp;
   }
 
   function asset(doc, id) {
@@ -218,7 +248,9 @@ export function createCompositor({ size, getTemplateImage, mirrorAxis = null }) 
       const sx = (p.flipX === true ? -1 : 1) * (unmirror ? -1 : 1);
       const sy = p.flipY === true ? -1 : 1;
       flipAbout(ctx, cx, cy, sx, sy);
-      ctx.drawImage(image, x, y, w, h);
+      const tint = normalizeTint(p.tint);
+      const source = tint === null ? image : tintedImage(image, w, h, tint);
+      ctx.drawImage(source, x, y, w, h);
     }],
     ['pattern', (ctx, p, doc) => {
       const image = typeof p.asset === 'string' ? asset(doc, p.asset) : templateImage(patternFile(p.index));

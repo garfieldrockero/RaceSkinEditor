@@ -139,7 +139,7 @@ function makeProject() {
     size: 2048,
     layers: [
       { id: 'l1', type: 'fill', name: 'Base', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false, mirrorMode: 'legible', props: { color: '#c00000' } },
-      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, mirrorMode: 'legible', props: { asset: 'a1', x: 10, y: 20 } },
+      { id: 'l2', type: 'image', name: 'Logo', visible: true, locked: true, opacity: 0.5, blend: 'multiply', mirror: false, mirrorMode: 'legible', props: { asset: 'a1', x: 10, y: 20, tint: null } },
     ],
     spec: { layers: [] },
     assets: { a1: { mime: 'image/png', name: 'logo.png' } },
@@ -583,6 +583,21 @@ test('proyecto: conserva mirror en la ida y vuelta (false si falta)', async () =
   const { project } = await unpackProject(await packProject(p, new Map([['a1', pngBytes()]])));
   assertDeepEqual(project.layers.map((l) => l.mirror), [true, false]);
   invalid((bad) => { bad.layers[0].mirror = 'si'; });
+});
+
+test('proyecto: tint de imagen válido, no válido a null y ausente a null (ida y vuelta)', async () => {
+  const p = makeProject();
+  delete p.layers[1].props.tint;
+  assertEqual(validateProject(p).layers[1].props.tint, null, 'ausente');
+  for (const [value, expected] of [
+    ['#112233', '#112233'], ['#11223344', '#11223344'], ['rojo', null], ['#fff', null], [7, null], [null, null],
+  ]) {
+    p.layers[1].props.tint = value;
+    assertEqual(validateProject(p).layers[1].props.tint, expected, String(value));
+  }
+  p.layers[1].props.tint = '#ff0000';
+  const { project } = await unpackProject(await packProject(p, new Map([['a1', pngBytes()]])));
+  assertEqual(project.layers[1].props.tint, '#ff0000');
 });
 
 test('proyecto: conserva mirrorMode (legible si falta) y un valor raro cae a legible', async () => {

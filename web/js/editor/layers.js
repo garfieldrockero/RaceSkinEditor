@@ -9,11 +9,11 @@
 //   - stripes: con angle 0 las franjas son verticales y la primera empieza en x = offset; el giro es sobre
 //     el centro de la plantilla.
 
-import { MIRROR_MODES, normalizeMirrorMode, pickProps, registerLayerType } from '../io/project.js';
+import { MIRROR_MODES, normalizeMirrorMode, normalizeTint, pickProps, registerLayerType } from '../io/project.js';
 import { IoError } from '../io/errors.js';
 
 // El modo de la copia simétrica (campo `mirrorMode` de la capa) se valida también desde aquí.
-export { MIRROR_MODES, normalizeMirrorMode };
+export { MIRROR_MODES, normalizeMirrorMode, normalizeTint };
 
 /** Fuentes del sistema admitidas en capas de texto. `id` es lo que se guarda en props.font. */
 export const FONTS = Object.freeze([
@@ -180,7 +180,10 @@ const VALIDATORS = new Map([
     optionalNum(p, 'rotation');
     optionalBool(p, 'flipX');
     optionalBool(p, 'flipY');
-    return pickProps(p, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']);
+    return {
+      ...pickProps(p, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']),
+      tint: normalizeTint(p.tint),
+    };
   }],
   ['pattern', (p, ctx) => {
     colorList(p.colors, 3, 3);

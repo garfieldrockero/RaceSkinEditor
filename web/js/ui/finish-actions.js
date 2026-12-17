@@ -108,6 +108,10 @@ export function createFinishActions(container, api) {
     api.getStore().dispatch({
       type: 'addAsset', id: asset, image, name: `${AUTO_NAME}${finish.id}`, mime: 'image/png',
     });
+    // La silueta se hereda del alfa de la imagen; el tinte del logo no pasa al acabado.
+    const props = paintLayer.type === 'image'
+      ? { ...paintLayer.props, asset, tint: null }
+      : { ...paintLayer.props, asset };
     return {
       id: finishIdFor(paintLayer.id),
       type: paintLayer.type,
@@ -118,7 +122,7 @@ export function createFinishActions(container, api) {
       blend: 'source-over',
       mirror: paintLayer.mirror === true,
       mirrorMode: normalizeMirrorMode(paintLayer.mirrorMode),
-      props: { ...paintLayer.props, asset },
+      props,
     };
   }
 

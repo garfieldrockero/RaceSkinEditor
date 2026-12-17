@@ -553,6 +553,41 @@ test('finish-actions: la copia teñida de una imagen hereda mirror y mirrorMode'
   }
 });
 
+test('finish-actions: la copia teñida hereda la silueta y no el tinte del logo', () => {
+  const image = document.createElement('canvas');
+  image.width = 4;
+  image.height = 4;
+  const ictx = image.getContext('2d');
+  ictx.fillStyle = '#000000';
+  ictx.fillRect(0, 0, 4, 4);
+  ictx.clearRect(0, 0, 1, 1);
+  const assets = new Map([['a1', { image, name: 'logo.png', mime: 'image/png' }]]);
+  const layer = {
+    id: 'l1', type: 'image', name: 'Logo', visible: true, locked: false, opacity: 1, blend: 'source-over',
+    mirror: false, props: { asset: 'a1', x: 0, y: 0, w: 4, h: 4, rotation: 0, tint: '#ff0000' },
+  };
+  const store = createStore({ ...createEmptyDoc('mx52016'), layers: [layer], assets });
+  const failures = [];
+  createFinishActions(document.createElement('div'), {
+    getStore: () => store,
+    isReady: () => true,
+    getSelected: () => null,
+    dispatch: () => true,
+    brushing: () => false,
+    setBrushColor() {},
+    say() {},
+    fail: (message) => failures.push(message),
+  }).apply(layer, 'matte');
+  assertDeepEqual(failures, []);
+  const copy = store.getState().doc.spec.layers[0];
+  assert(copy, 'copia de acabado');
+  assertEqual(copy.props.tint, null);
+  const out = store.getState().doc.assets.get(copy.props.asset).image;
+  const read = (x, y) => Array.from(out.getContext('2d').getImageData(x, y, 1, 1).data);
+  assertDeepEqual(read(0, 0), [0, 0, 0, 0], 'la forma conserva la transparencia');
+  assertDeepEqual(read(1, 1), [0, 200, 0, 255], 'el color es el del acabado mate');
+});
+
 test('finish-actions: si la capa no cabe no se crea el recurso teñido', () => {
   const image = document.createElement('canvas');
   image.width = 4;

@@ -89,6 +89,10 @@ export const TOOLTIPS = {
     title: 'Voltear vertical',
     text: 'Refleja la capa de arriba abajo sobre su propio centro.',
   },
+  tint: {
+    title: 'Cambiar color',
+    text: 'Pinta todo el logo de un solo color, respetando su forma. Funciona mejor con logos de fondo transparente.',
+  },
   mirrorMode: {
     title: 'Copia simétrica',
     text: 'Legible: la copia se lee bien (textos, dorsal, logos). Espejo: la copia es el reflejo exacto (dibujos simétricos)',

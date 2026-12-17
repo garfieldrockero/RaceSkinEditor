@@ -11,7 +11,9 @@
 // Las acciones no válidas lanzan TypeError o IoError y no cambian nada.
 
 import { BLEND_MODES } from '../io/project.js';
-import { LAYER_TYPE_NAMES, MIRROR_MODES, normalizeMirrorMode, validateLayerProps } from './layers.js';
+import {
+  LAYER_TYPE_NAMES, MIRROR_MODES, normalizeMirrorMode, normalizeTint, validateLayerProps,
+} from './layers.js';
 
 export const MAX_HISTORY = 100;
 // Los mapas de bits que solo retiene el historial (una pincelada de 2048x2048 son 16 MiB): al pasarse se
@@ -67,6 +69,10 @@ function importDoc(doc) {
   }
   const copy = (layer) => {
     const cloned = structuredClone(layer);
+    if (cloned.type === 'image' && cloned.props !== null && typeof cloned.props === 'object'
+      && !Array.isArray(cloned.props)) {
+      cloned.props = { ...cloned.props, tint: normalizeTint(cloned.props.tint) };
+    }
     return deepFreeze({
       mirror: false, ...cloned, mirrorMode: normalizeMirrorMode(cloned.mirrorMode),
     });
@@ -173,6 +179,10 @@ function addLayer(doc, target, action) {
   if (!ID_RE.test(id) || [...doc.layers, ...doc.spec.layers].some((l) => l.id === id)) {
     throw new TypeError('addLayer: id de capa no válido o repetido.');
   }
+  const props = structuredClone(input.props);
+  if (input.type === 'image' && props !== null && typeof props === 'object' && !Array.isArray(props)) {
+    props.tint = normalizeTint(props.tint);
+  }
   const layer = {
     id,
     type: input.type,
@@ -183,7 +193,7 @@ function addLayer(doc, target, action) {
     blend: input.blend ?? 'source-over',
     mirror: input.mirror ?? false,
     mirrorMode: normalizeMirrorMode(input.mirrorMode),
-    props: structuredClone(input.props),
+    props,
   };
   checkFields(layer);
   validateLayerProps(layer.type, layer.props, doc.assets);
@@ -206,6 +216,10 @@ function updateLayer(doc, target, action) {
   // props se mezcla en un nivel: el parche solo trae lo que cambia.
   if (action.patch.props !== undefined) {
     layer.props = { ...old.props, ...structuredClone(action.patch.props) };
+    if (layer.type === 'image' && layer.props !== null && typeof layer.props === 'object'
+      && !Array.isArray(layer.props)) {
+      layer.props = { ...layer.props, tint: normalizeTint(layer.props.tint) };
+    }
   }
   checkFields(layer);
   if (action.patch.props !== undefined) validateLayerProps(layer.type, layer.props, doc.assets);

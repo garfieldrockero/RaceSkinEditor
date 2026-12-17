@@ -297,7 +297,7 @@ const VALID_PROPS = {
   stripes: { angle: 45, width: 10, gap: 10, offset: 0, colors: ['#000000'] },
   gradient: { x0: 0, y0: 0, x1: 1, y1: 1, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#ffffff' }] },
   text: { text: '7', font: 'sans-serif', size: 20, weight: 700, x: 0, y: 0, rotation: 0, color: '#000000', align: 'center' },
-  image: { asset: 'a1', x: 0, y: 0, w: 1, h: 1, rotation: 0 },
+  image: { asset: 'a1', x: 0, y: 0, w: 1, h: 1, rotation: 0, tint: null },
   pattern: { index: 3, colors: ['#000000', '#111111', '#222222'] },
   raster: { asset: 'a1' },
 };
@@ -424,6 +424,26 @@ test('layers: los tipos quedan registrados en validateProject', () => {
   assertEqual(validateProject(project).layers.length, layers.length);
   project.layers = [{ ...layers[1], props: { ...VALID_PROPS.rect, w: -1 } }];
   assertThrows(() => validateProject(project), 'project_invalid');
+});
+
+test('layers: tint de imagen válido, no válido a null y ausente a null', () => {
+  const projectOf = (tint) => {
+    const props = { ...VALID_PROPS.image };
+    if (tint !== undefined) props.tint = tint;
+    return {
+      format: 'skinsiracing-project', version: 1, car: 'mx52016', size: 2048,
+      layers: [{
+        id: 'l1', type: 'image', name: 'Logo', visible: true, locked: false, opacity: 1, blend: 'source-over', props,
+      }],
+      spec: { layers: [] }, assets: { a1: { mime: 'image/png', name: 'logo.png' } },
+    };
+  };
+  assertEqual(validateProject(projectOf('#ff0000')).layers[0].props.tint, '#ff0000');
+  assertEqual(validateProject(projectOf('#ff0000aa')).layers[0].props.tint, '#ff0000aa');
+  assertEqual(validateProject(projectOf(undefined)).layers[0].props.tint, null);
+  for (const bad of ['rojo', '#fff', 7, null, { color: '#ff0000' }, true]) {
+    assertEqual(validateProject(projectOf(bad)).layers[0].props.tint, null, String(bad));
+  }
 });
 
 // ---------------------------------------------------------------- compositor
@@ -580,6 +600,22 @@ test('compositor: image y raster', () => {
   assertPixel(compositor, 32, 32, [255, 0, 0, 255]);
   assertPixel(compositor, 4, 4, [0, 255, 0, 255]);
   assertPixel(compositor, 16, 16, [0, 0, 0, 0]);
+});
+
+test('compositor: tint pinta la silueta y conserva la transparencia', () => {
+  const logo = canvasOf(4, 4, (c) => {
+    c.fillStyle = '#000000';
+    c.fillRect(0, 0, 4, 4);
+    c.clearRect(0, 0, 1, 1);
+  });
+  const assets = new Map([['a1', asset(logo)]]);
+  const base = { asset: 'a1', x: 0, y: 0, w: 4, h: 4, rotation: 0 };
+  const { compositor, warnings } = renderLayers([{ type: 'image', props: { ...base, tint: '#ff0000' } }], { assets });
+  assertEqual(warnings.length, 0);
+  assertPixel(compositor, 0, 0, [0, 0, 0, 0]);
+  assertPixel(compositor, 1, 1, [255, 0, 0, 255]);
+  assertPixel(compositor, 3, 3, [255, 0, 0, 255]);
+  assertPixel(renderLayers([{ type: 'image', props: base }], { assets }).compositor, 1, 1, [0, 0, 0, 255]);
 });
 
 test('recolorPixels: mezcla R, G, B, conserva grises y alfa', () => {

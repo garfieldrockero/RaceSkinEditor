@@ -890,3 +890,61 @@ test('props: los botones de voltear marcan aria-pressed y parchean flipX y flipY
   }
   body.remove();
 });
+
+test('props: cambiar color de una imagen con casilla, selector #ffffff y tint', () => {
+  const body = mount(document.createElement('div'));
+  let current = {
+    id: 'l1', type: 'image', name: 'Logo', visible: true, locked: false, opacity: 1, blend: 'source-over', mirror: false,
+    props: { asset: 'a1', x: 10, y: 20, w: 100, h: 50, rotation: 0 },
+  };
+  const patches = [];
+  let panel = null;
+  panel = createPropsPanel(body, {
+    getLayer: () => current,
+    getTarget: () => 'paint',
+    patch: (id, patch, gesture) => {
+      patches.push({ id, patch, gesture });
+      current = { ...current, props: { ...current.props, ...patch.props } };
+      panel.update(current);
+      return true;
+    },
+    fonts: ['system-ui'],
+    getPatterns: () => [],
+    patternName: (l) => l.name,
+    position: { place() {}, center() {} },
+  });
+  panel.update(current);
+  const label = [...body.querySelectorAll('label')].find((el) => el.textContent === 'Cambiar color');
+  const check = label ? document.getElementById(label.getAttribute('for')) : null;
+  assert(check && check.type === 'checkbox' && check.checked === false);
+  const tip = document.getElementById(check.getAttribute('aria-describedby'));
+  assert(tip && tip.textContent.includes('Pinta todo el logo de un solo color, respetando su forma.'));
+  const field = body.querySelector('.color-field');
+  assert(field && field.hidden);
+  const [, text] = field.querySelectorAll('input');
+
+  check.checked = true;
+  fire(check, 'change');
+  assertDeepEqual(patches.at(-1).patch, { props: { tint: '#ffffff' } });
+  assertEqual(field.hidden, false);
+  assertEqual(text.value, '#ffffff');
+
+  text.value = '#ff0000';
+  fire(text, 'input');
+  assertDeepEqual(patches.at(-1).patch, { props: { tint: '#ff0000' } });
+  fire(text, 'change');
+
+  check.checked = false;
+  fire(check, 'change');
+  assertDeepEqual(patches.at(-1).patch, { props: { tint: null } });
+  assertEqual(field.hidden, true);
+
+  current = { ...current, props: { ...current.props, tint: '#00ff00' } };
+  panel.update(current);
+  assertEqual(check.checked, true);
+  assertEqual(field.hidden, false);
+  assertEqual(text.value, '#00ff00');
+
+  tip.closest('.tooltip')?.remove();
+  body.remove();
+});

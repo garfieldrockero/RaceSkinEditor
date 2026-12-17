@@ -19,6 +19,10 @@ export const MIRROR_MODES = Object.freeze(['legible', 'espejo']);
 export function normalizeMirrorMode(value) {
   return value === 'espejo' ? 'espejo' : 'legible';
 }
+/** Color del tinte de una capa de imagen: #rrggbb o #rrggbbaa, o null si falta o no es válido. */
+export function normalizeTint(value) {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(value) ? value : null;
+}
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
 const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const MAX_STRING = 200;
@@ -126,7 +130,10 @@ registerLayerType('image', (props, ctx) => {
       fail(`«${key}» debe ser verdadero o falso.`);
     }
   }
-  return pickProps(props, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']);
+  return {
+    ...pickProps(props, ['asset', 'x', 'y', 'w', 'h', 'rotation', 'flipX', 'flipY']),
+    tint: normalizeTint(props.tint),
+  };
 });
 
 function validateLayer(layer, where, ctx, seenIds) {

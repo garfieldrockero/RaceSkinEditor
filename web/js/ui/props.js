@@ -6,7 +6,7 @@ import { rangeNumber } from './range-number.js';
 import { attachTooltip } from './tooltips.js';
 import { TOOLTIPS } from './help-texts.js';
 import { isLocked, setLocked, onChange, scaleWithAspect } from './aspect-lock.js';
-import { FLIP_TYPES, normalizeMirrorMode } from '../editor/layers.js';
+import { FLIP_TYPES, normalizeMirrorMode, normalizeTint } from '../editor/layers.js';
 
 const BOXED_TYPES = new Set(['rect', 'ellipse', 'text', 'image']);
 const MIRROR_MODE_OPTIONS = [['legible', 'Legible'], ['espejo', 'Espejo']];
@@ -45,6 +45,7 @@ export function createPropsPanel(body, api) {
   let aspectButton = null;
   let flipControls = null;
   let mirrorModeControls = null;
+  let tintControlsState = null;
 
   // Conecta un control: cada 'input' cambia el documento y los de un mismo gesto se deshacen juntos.
   function bind(control, read, parse, toPatch) {
@@ -283,6 +284,60 @@ export function createPropsPanel(body, api) {
     return field.element;
   }
 
+  // Casilla «Cambiar color» y, al marcarla, selector de color para el tinte de una capa de imagen.
+  function ensureTintControls() {
+    if (tintControlsState) return tintControlsState;
+    let gesture = null;
+    const end = () => {
+      gesture = null;
+    };
+    const check = h('input', { type: 'checkbox', id: uid('prop') });
+    attachTooltip(check, TOOLTIPS.tint, { sides: ['left', 'top'] });
+    const label = h('label', { class: 'prop-check', for: check.id },
+      check, h('span', { text: 'Cambiar color' }));
+    const field = colorField({
+      label: 'Color',
+      value: '#ffffff',
+      onInput: (color) => {
+        const layer = api.getLayer();
+        if (!layer) return;
+        if (gesture === null) {
+          gestureCount += 1;
+          gesture = `props-${gestureCount}`;
+        }
+        const current = normalizeTint(layer.props.tint);
+        const suffix = current === null ? '' : current.slice(7);
+        api.patch(layer.id, { props: { tint: color + suffix } }, gesture);
+      },
+      onCommit: end,
+    });
+    field.element.addEventListener('focusout', end);
+    field.element.hidden = true;
+    check.addEventListener('change', () => {
+      const layer = api.getLayer();
+      if (!layer) return;
+      const current = normalizeTint(layer.props.tint);
+      api.patch(layer.id, {
+        props: { tint: check.checked ? (current ?? '#ffffff').slice(0, 7) : null },
+      });
+    });
+    const sync = (layer) => {
+      const tint = normalizeTint(layer.props.tint);
+      const active = tint !== null;
+      check.checked = active;
+      field.element.hidden = !active;
+      if (active) field.set(tint.slice(0, 7));
+    };
+    tintControlsState = { label, field, sync };
+    return tintControlsState;
+  }
+
+  function tintControls() {
+    const { label, field, sync } = ensureTintControls();
+    syncers.push(sync);
+    return [label, field.element];
+  }
+
   function listButton(iconName, label, disabled, onClick) {
     return h('button', {
       type: 'button',
@@ -385,6 +440,7 @@ export function createPropsPanel(body, api) {
       pair(numberField('X', 'x'), numberField('Y', 'y')),
       sizePair(),
       rotation(),
+      ...tintControls(),
     ]],
     ['pattern', (layer) => [
       typeof layer.props.asset === 'string'

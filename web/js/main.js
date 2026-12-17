@@ -545,7 +545,7 @@ function renderPanels() {
     locked: layer.locked,
     selected: layer.id === state.selectedId,
     swatch: swatchOf(layer),
-    meta: `${LAYER_TYPE_NAMES.get(layer.type) ?? layer.type},${Math.round(layer.opacity * 100)} %`,
+    meta: `${layer.type === 'pattern' && layer.props?.asset ? 'Diseño propio' : (LAYER_TYPE_NAMES.get(layer.type) ?? layer.type)},${Math.round(layer.opacity * 100)} %`,
   })), {
     onSelect: (id) => dispatch({ type: 'select', id }),
     onToggleVisible: (id) => toggle(id, 'visible'),
