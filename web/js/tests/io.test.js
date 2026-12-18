@@ -725,10 +725,10 @@ test('files: nombres de exportación', () => {
   assertDeepEqual(exportNames('123456'), { paint: 'car_123456.tga', spec: 'car_spec_123456.tga' });
   assertDeepEqual(exportNames(42), { paint: 'car_42.tga', spec: 'car_spec_42.tga' });
   assertDeepEqual(exportNames('123456', { decal: true }), {
-    paint: 'car_123456.tga', spec: 'car_spec_123456.tga', decal: 'decal_123456.tga',
+    paint: 'car_123456.tga', spec: 'car_spec_123456.tga', decal: 'car_decal_123456.tga',
   });
   assertDeepEqual(exportNames('123456', { ownNumber: true, decal: true }), {
-    paint: 'car_num_123456.tga', spec: 'car_spec_123456.tga', decal: 'decal_123456.tga',
+    paint: 'car_num_123456.tga', spec: 'car_spec_123456.tga', decal: 'car_decal_123456.tga',
   });
   assertDeepEqual(exportNames('123456', { decal: false }), { paint: 'car_123456.tga', spec: 'car_spec_123456.tga' });
   for (const bad of ['', '12a', '../1', '1 2', 'x', null, undefined, '1234567890123']) {

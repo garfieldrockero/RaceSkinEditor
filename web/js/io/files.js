@@ -92,7 +92,7 @@ export async function readFile(file, maxBytes) {
 
 /**
  * Nombres que espera iRacing. Con `ownNumber` (la skin ya lleva el dorsal pintado) la pintura es
- * car_num_<id>.tga; con `decal` (Trading Paints) se añade decal_<id>.tga. El spec no cambia.
+ * car_num_<id>.tga; con `decal` (Trading Paints) se añade car_decal_<id>.tga. El spec no cambia.
  * @param {string|number} customerId solo dígitos
  * @param {{ownNumber?: boolean, decal?: boolean}} [options]
  * @returns {{paint: string, spec: string, decal?: string}}
@@ -103,7 +103,7 @@ export function exportNames(customerId, { ownNumber = false, decal = false } = {
     throw new IoError('file_name', 'El identificador de cliente debe tener solo dígitos (hasta 12).');
   }
   const names = { paint: `${ownNumber ? 'car_num' : 'car'}_${id}.tga`, spec: `car_spec_${id}.tga` };
-  if (decal) names.decal = `decal_${id}.tga`;
+  if (decal) names.decal = `car_decal_${id}.tga`;
   return names;
 }
 

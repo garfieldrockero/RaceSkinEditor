@@ -55,8 +55,8 @@ export const TOOLTIPS = {
   help: { title: 'Ayuda', text: 'Tutorial y atajos de teclado.' },
   export: { title: 'Exportar', text: 'Crea los ficheros para el simulador o Trading Paints.' },
   exportDecal: {
-    title: 'Capa decal (Trading Paints)',
-    text: 'Para Trading Paints: los logos, textos y el dorsal salen en un fichero aparte (decal) y la pintura sale sin ellos. Súbelo en "Decal layer".',
+    title: 'Capa decal',
+    text: 'Los logos, textos y el dorsal salen en un fichero aparte (decal) y la pintura sale sin ellos. En el simulador se ven al activar las pegatinas personalizadas; en Trading Paints se sube en "Decal layer".',
   },
   templateDownload: {
     title: 'Descargar plantilla',

@@ -234,7 +234,7 @@ test('files: con dorsal propio la pintura es car_num_', () => {
   assertDeepEqual(exportNames('123', { ownNumber: true }), { paint: 'car_num_123.tga', spec: 'car_spec_123.tga' });
   assertDeepEqual(exportNames('123', { ownNumber: false }), { paint: 'car_123.tga', spec: 'car_spec_123.tga' });
   assertDeepEqual(exportNames('123', { ownNumber: true, decal: true }), {
-    paint: 'car_num_123.tga', spec: 'car_spec_123.tga', decal: 'decal_123.tga',
+    paint: 'car_num_123.tga', spec: 'car_spec_123.tga', decal: 'car_decal_123.tga',
   });
 });
 

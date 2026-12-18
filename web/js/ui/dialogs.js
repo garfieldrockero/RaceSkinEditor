@@ -69,7 +69,7 @@ export function bindExport(dialog, { initialId, onExport, onOwnNumber, onDecal }
       : {
         paint: `${ownNumber ? 'car_num' : 'car'}_<tu ID>.tga`,
         spec: 'car_spec_<tu ID>.tga',
-        ...(withDecal ? { decal: 'decal_<tu ID>.tga' } : {}),
+        ...(withDecal ? { decal: 'car_decal_<tu ID>.tga' } : {}),
       };
     paintOut.textContent = names.paint;
     specOut.textContent = names.spec;
