@@ -149,6 +149,18 @@ export function patternFile(index) {
   return `patterns/${String(index).padStart(3, '0')}.png`;
 }
 
+/**
+ * Ficheros de plantilla que necesitan las capas de un estado: los patrones oficiales
+ * visibles. Un diseño propio (`pattern` con `props.asset`) usa su recurso y no pide
+ * `patterns/NNN.png`.
+ */
+export function templateFilesForLayers(layers) {
+  if (!Array.isArray(layers)) return [];
+  return layers
+    .filter((layer) => layer?.visible && layer.type === 'pattern' && typeof layer.props?.asset !== 'string')
+    .map((layer) => patternFile(layer.props.index));
+}
+
 const COLOR_RE = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const MAX_COORD = 1e6;
 

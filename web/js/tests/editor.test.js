@@ -4,7 +4,7 @@ import { test, assert, assertEqual, assertDeepEqual, assertThrows } from './runn
 import { createStore, createEmptyDoc, nextLayerId, canAddLayer, MAX_HISTORY } from '../editor/store.js';
 import {
   validateLayerProps, swatchOf, patternFile, SPEC_BASE_FILE, LAYER_TYPE_NAMES, FLIP_TYPES,
-  normalizeMirrorMode,
+  normalizeMirrorMode, templateFilesForLayers,
 } from '../editor/layers.js';
 import { createCompositor, recolorPixels } from '../editor/compositor.js';
 import { createRenderLoop } from '../editor/scheduler.js';
@@ -799,6 +799,100 @@ test('compositor: patrón recoloreado y caché por colores', () => {
   store.undo();
   compositor.render(store.getState());
   assertPixel(compositor, 4, 30, [255, 255, 0, 255]);
+});
+
+test('capas: los ficheros de plantilla solo incluyen patrones oficiales visibles', () => {
+  assertDeepEqual(templateFilesForLayers([
+    { visible: true, type: 'pattern', props: { index: 5, colors: RGB } },
+    { visible: false, type: 'pattern', props: { index: 6, colors: RGB } },
+    { visible: true, type: 'pattern', props: { asset: 'a1', colors: RGB } },
+    { visible: true, type: 'pattern', props: { asset: 'a2', index: 7, colors: RGB } },
+    { visible: true, type: 'image', props: { asset: 'a1' } },
+    { visible: true, type: 'fill', props: { color: '#000000' } },
+  ]), [patternFile(5)]);
+  assertDeepEqual(templateFilesForLayers([]), []);
+  assertDeepEqual(templateFilesForLayers(null), []);
+});
+
+test('compositor: un patrón con recurso al fondo queda tapado por una imagen encima', () => {
+  const mask = canvasOf(SIZE, SIZE, (c) => {
+    c.fillStyle = '#ff0000';
+    c.fillRect(0, 0, SIZE / 2, SIZE);
+    c.fillStyle = '#00ff00';
+    c.fillRect(SIZE / 2, 0, SIZE / 2, SIZE);
+  });
+  const cover = solid(SIZE, SIZE, '#000000');
+  const assets = new Map([['a1', asset(mask, 'cosa.png')], ['a2', asset(cover, 'tapa.png')]]);
+  const pattern = { type: 'pattern', props: { asset: 'a1', colors: RGB } };
+  const image = (opacity = 1) => ({
+    type: 'image', opacity, props: { asset: 'a2', x: 0, y: 0, w: SIZE, h: SIZE, rotation: 0 },
+  });
+  let rendered = renderLayers([pattern, image()], { assets });
+  assertEqual(rendered.warnings.length, 0);
+  assertPixel(rendered.compositor, 10, 10, [0, 0, 0, 255]);
+  assertPixel(rendered.compositor, 50, 10, [0, 0, 0, 255]);
+
+  rendered = renderLayers([pattern, image(0.66)], { assets });
+  assertEqual(rendered.warnings.length, 0);
+  assertPixel(rendered.compositor, 10, 10, [87, 0, 0, 255], 3);
+  assertPixel(rendered.compositor, 50, 10, [0, 87, 0, 255], 3);
+
+  const templates = new Map([[patternFile(5), mask]]);
+  const official = { type: 'pattern', props: { index: 5, colors: RGB } };
+  rendered = renderLayers([official, image()], { templates, assets });
+  assertEqual(rendered.warnings.length, 0);
+  assertPixel(rendered.compositor, 10, 10, [0, 0, 0, 255]);
+  assertPixel(rendered.compositor, 50, 10, [0, 0, 0, 255]);
+});
+
+test('compositor: recomponer con caché respeta el patrón con recurso bajo las imágenes', () => {
+  const mask = canvasOf(SIZE, SIZE, (c) => {
+    c.fillStyle = '#ff0000';
+    c.fillRect(0, 0, SIZE / 2, SIZE);
+    c.fillStyle = '#00ff00';
+    c.fillRect(SIZE / 2, 0, SIZE / 2, SIZE);
+  });
+  const cover = solid(SIZE, SIZE, '#000000');
+  const assets = new Map([['a1', asset(mask, 'cosa.png')], ['a2', asset(cover, 'tapa.png')]]);
+  const store = createStore({ ...createEmptyDoc('mx52016', SIZE), assets });
+  store.dispatch({
+    type: 'addLayer', layer: { type: 'pattern', props: { asset: 'a1', colors: RGB } },
+  });
+  const compositor = createCompositor({ size: SIZE, getTemplateImage: () => null });
+  const render = () => {
+    const warnings = compositor.render(store.getState());
+    assertEqual(warnings.length, 0);
+  };
+  render();
+  assertPixel(compositor, 10, 10, [255, 0, 0, 255]);
+  assertPixel(compositor, 50, 10, [0, 255, 0, 255]);
+
+  store.dispatch({
+    type: 'addLayer',
+    layer: {
+      type: 'image', opacity: 0.66,
+      props: { asset: 'a2', x: 0, y: 0, w: SIZE, h: SIZE, rotation: 0 },
+    },
+  });
+  render();
+  assertPixel(compositor, 10, 10, [87, 0, 0, 255], 3);
+  assertPixel(compositor, 50, 10, [0, 87, 0, 255], 3);
+
+  // Cambiar los colores del patrón no debe hacerle saltar por encima de la imagen.
+  store.dispatch({ type: 'updateLayer', id: 'l1', patch: { props: { colors: ['#ffff00', '#00ffff', '#ff00ff'] } } });
+  render();
+  assertPixel(compositor, 10, 10, [87, 87, 0, 255], 3);
+  assertPixel(compositor, 50, 10, [0, 87, 87, 255], 3);
+
+  store.dispatch({ type: 'updateLayer', id: 'l2', patch: { opacity: 1 } });
+  render();
+  assertPixel(compositor, 10, 10, [0, 0, 0, 255]);
+  assertPixel(compositor, 50, 10, [0, 0, 0, 255]);
+
+  store.dispatch({ type: 'updateLayer', id: 'l2', patch: { visible: false } });
+  render();
+  assertPixel(compositor, 10, 10, [255, 255, 0, 255]);
+  assertPixel(compositor, 50, 10, [0, 255, 255, 255]);
 });
 
 test('compositor: opacidad, fusión, visibilidad y version', () => {

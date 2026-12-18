@@ -1,7 +1,7 @@
 // Arranque: une la interfaz (ui/) con el documento (editor/), el visor (viewer/) y la E/S (io/).
 
 import { createStore, createEmptyDoc, nextLayerId, canAddLayer, LAYER_LIMIT_MESSAGE } from './editor/store.js';
-import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile, swatchOf } from './editor/layers.js';
+import { FONTS, LAYER_TYPE_NAMES, SPEC_BASE_FILE, patternFile, swatchOf, templateFilesForLayers } from './editor/layers.js';
 import { createCompositor } from './editor/compositor.js';
 import { ensureDocFonts, requestTextFont } from './editor/fonts.js';
 import { splitDecalDoc } from './editor/decal.js';
@@ -1357,8 +1357,7 @@ async function onModelCancel() {
 // Con un estado filtrado y otro compositor (el decal) no se toca el lienzo del visor.
 async function canvasImage(target, { state = store.getState(), compositor = compositors[target], composeFirst = true } = {}) {
   const layers = target === 'spec' ? state.doc.spec.layers : state.doc.layers;
-  const files = layers.filter((layer) => layer.visible && layer.type === 'pattern')
-    .map((layer) => patternFile(layer.props.index));
+  const files = templateFilesForLayers(layers);
   if (target === 'spec') files.push(SPEC_BASE_FILE);
   await Promise.all([
     ensureDocFonts(state.doc),
