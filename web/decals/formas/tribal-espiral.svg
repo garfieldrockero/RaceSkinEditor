@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <path id="blade" d="M256,256 C274,210 326,168 404,148 C354,188 316,236 288,296 C274,306 260,298 256,284 Z" fill="#000000"/>
+  </defs>
+  <use href="#blade"/>
+  <use href="#blade" transform="rotate(72 256 256)"/>
+  <use href="#blade" transform="rotate(144 256 256)"/>
+  <use href="#blade" transform="rotate(216 256 256)"/>
+  <use href="#blade" transform="rotate(288 256 256)"/>
+  <circle cx="256" cy="256" r="20" fill="#000000"/>
+</svg>

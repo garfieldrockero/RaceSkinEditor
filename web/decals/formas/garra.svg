@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <path id="slash" d="M0,0 C44,86 78,190 84,300 C88,368 70,420 58,460 C50,418 26,356 6,286 C-16,210 -24,120 -18,48 C-14,26 -8,8 0,0 Z" fill="#000000"/>
+  </defs>
+  <use href="#slash" transform="translate(140 28) rotate(-4)"/>
+  <use href="#slash" transform="translate(254 20)"/>
+  <use href="#slash" transform="translate(368 30) rotate(4)"/>
+</svg>

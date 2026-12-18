@@ -9,6 +9,7 @@ export const TOOLS = [
   { id: 'eraser', label: 'Borrador', key: 'E', icon: 'eraser', kind: 'mode' },
   { id: 'eyedropper', label: 'Cuentagotas', key: 'I', icon: 'eyedropper', kind: 'mode' },
   { id: 'logo', label: 'Añadir logo', text: 'Logo', key: 'L', icon: 'logo-add', kind: 'add' },
+  { id: 'decals', label: 'Añadir decals', text: 'Decals', icon: 'decals', kind: 'add' },
   { id: 'number', label: 'Añadir número', text: 'Número', key: 'N', icon: 'number', kind: 'add' },
   { id: 'text', label: 'Añadir texto', text: 'Texto', key: 'T', icon: 'text', kind: 'add' },
   { id: 'rect', label: 'Añadir rectángulo', text: 'Rect.', key: 'R', icon: 'rect', kind: 'add' },
@@ -25,8 +26,8 @@ function button(tool, { onAdd, onMode, onSymmetry }) {
     type: 'button',
     class: tool.text ? 'btn btn-ghost btn-icon tool-labelled' : 'btn btn-ghost btn-icon',
     'aria-label': tool.label,
-    title: `${tool.label} (${tool.key})`,
-    'aria-keyshortcuts': tool.key,
+    title: tool.key ? `${tool.label} (${tool.key})` : tool.label,
+    'aria-keyshortcuts': tool.key || undefined,
     'aria-pressed': tool.kind === 'add' ? undefined : String(tool.id === 'select'),
     data: { tool: tool.id },
     on: {

@@ -1,0 +1,26 @@
+{
+  "items": [
+    {"id": "carreras-cuadros-onda", "name": "Bandera a cuadros ondeando", "file": "cuadros-onda.svg", "recolor": true},
+    {"id": "carreras-cuadros", "name": "Bandera a cuadros", "file": "cuadros.svg", "recolor": true},
+    {"id": "carreras-placa-redonda", "name": "Placa de dorsal redonda", "file": "placa-redonda.svg", "recolor": true},
+    {"id": "carreras-placa-rectangular", "name": "Placa de dorsal rectangular", "file": "placa-rectangular.svg", "recolor": true},
+    {"id": "carreras-flecha", "name": "Flecha recta", "file": "flecha.svg", "recolor": true},
+    {"id": "carreras-doble-chevron", "name": "Doble chevron", "file": "doble-chevron.svg", "recolor": true},
+    {"id": "carreras-triple-chevron", "name": "Triple chevron", "file": "triple-chevron.svg", "recolor": true},
+    {"id": "carreras-franjas-dobles", "name": "Franjas de carreras dobles", "file": "franjas-dobles.svg", "recolor": true},
+    {"id": "carreras-franja-cuna", "name": "Franja en cuña", "file": "franja-cuna.svg", "recolor": true},
+    {"id": "carreras-estrella", "name": "Estrella de cinco puntas", "file": "estrella.svg", "recolor": true},
+    {"id": "carreras-estrella-estela", "name": "Estrella con estela", "file": "estrella-estela.svg", "recolor": true},
+    {"id": "carreras-laurel", "name": "Corona de laurel", "file": "laurel.svg", "recolor": true},
+    {"id": "carreras-trofeo", "name": "Trofeo", "file": "trofeo.svg", "recolor": true},
+    {"id": "carreras-casco", "name": "Casco visto de lado", "file": "casco.svg", "recolor": true},
+    {"id": "carreras-texto-racing", "name": "Texto RACING", "file": "texto-racing.svg", "recolor": true},
+    {"id": "carreras-texto-team", "name": "Texto TEAM", "file": "texto-team.svg", "recolor": true},
+    {"id": "carreras-texto-race-team", "name": "Texto RACE TEAM", "file": "texto-race-team.svg", "recolor": true},
+    {"id": "carreras-texto-p1-escudo", "name": "Texto P1 en escudo", "file": "texto-p1-escudo.svg", "recolor": true},
+    {"id": "carreras-texto-winner", "name": "Texto WINNER", "file": "texto-winner.svg", "recolor": true},
+    {"id": "carreras-texto-pit-crew", "name": "Texto PIT CREW", "file": "texto-pit-crew.svg", "recolor": true},
+    {"id": "carreras-texto-full-throttle", "name": "Texto FULL THROTTLE", "file": "texto-full-throttle.svg", "recolor": true},
+    {"id": "carreras-texto-no-fear", "name": "Texto NO FEAR en placa", "file": "texto-no-fear.svg", "recolor": true}
+  ]
+}

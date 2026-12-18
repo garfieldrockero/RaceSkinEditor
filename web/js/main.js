@@ -53,6 +53,7 @@ import { createHintLine, hintFor } from './ui/hint-line.js';
 import { TOOLTIPS, HELP } from './ui/help-texts.js';
 import { createTour } from './ui/tour.js';
 import { tourSteps } from './ui/tour-steps.js';
+import { createDecals, decalLayer, DECAL_MAX_SIDE } from './ui/decals.js';
 
 const KEY_RE = /^[a-z0-9_-]{1,32}$/;
 const MODEL_PATH = /^[a-z0-9_-]+\/[a-z0-9_-]+\.glb$/;
@@ -281,8 +282,9 @@ function addLayer(type) {
 
 // Añade `image` como capa de imagen del mapa activo. `mode` 'base' sustituye la capa de abajo y la
 // estira a toda la plantilla. Con `at` (colocada a mano) va centrada ahí y es más pequeña.
-// Devuelve el nombre; lanza si no se puede.
-function placeImage(image, fileName, mode = 'layer', at = null, rotation = 0) {
+// `options.maxSide` fija el lado mayor en píxeles de plantilla y `options.decal` construye la capa
+// con el nombre y el tinte del decal. Devuelve el nombre; lanza si no se puede.
+function placeImage(image, fileName, mode = 'layer', at = null, rotation = 0, options = {}) {
   const { doc } = store.getState();
   let pixels = image.width * image.height;
   for (const asset of doc.assets.values()) pixels += asset.image.width * asset.image.height;
@@ -301,13 +303,22 @@ function placeImage(image, fileName, mode = 'layer', at = null, rotation = 0) {
   tabs.show('layers');
   const size = car.paintSize;
   // Una imagen del tamaño de la plantilla va tal cual; las demás caben en media (un cuarto si se colocan
-  // a mano, que suelen ser logos), sin ampliar.
-  const full = mode === 'base' || (image.width === size && image.height === size);
-  const scale = Math.min(1, (size * (at ? 0.25 : 0.5)) / Math.max(image.width, image.height));
-  const w = full ? size : Math.round(image.width * scale);
-  const h = full ? size : Math.round(image.height * scale);
+  // a mano, que suelen ser logos), sin ampliar. Un decal va siempre al tamaño pedido.
+  const full = !options.decal && (mode === 'base' || (image.width === size && image.height === size));
+  const longest = Math.max(image.width, image.height) || 1;
+  const scale = options.maxSide && !full
+    ? options.maxSide / longest
+    : Math.min(1, (size * (at ? 0.25 : 0.5)) / longest);
+  const w = full ? size : Math.max(1, Math.round(image.width * scale));
+  const h = full ? size : Math.max(1, Math.round(image.height * scale));
   const centre = full || !at ? { x: size / 2, y: size / 2 } : at;
   const props = { asset: id, x: Math.round(centre.x - w / 2), y: Math.round(centre.y - h / 2), w, h, rotation: full ? 0 : rotation };
+  const layer = options.decal
+    ? decalLayer(options.decal, {
+      asset: id, imageWidth: image.width, imageHeight: image.height, center: at ?? centre,
+      maxSide: options.maxSide ?? DECAL_MAX_SIDE,
+    })
+    : { type: 'image', name, props };
   // Quitar la base y poner la nueva es un solo paso de deshacer.
   const coalesce = `import-${id}`;
   // El recurso, antes: si no cabe, la base sigue en su sitio.
@@ -315,7 +326,7 @@ function placeImage(image, fileName, mode = 'layer', at = null, rotation = 0) {
   if (mode === 'base' && bottom) removeLayer(bottom, store.getState().target, coalesce);
   store.dispatch({
     type: 'addLayer', coalesce, index: mode === 'base' ? 0 : undefined,
-    layer: { id: nextLayerId(store.getState().doc), type: 'image', name, props },
+    layer: { id: nextLayerId(store.getState().doc), ...layer },
   });
   return name;
 }
@@ -779,6 +790,40 @@ const insert = createInsert({
   say,
   fail,
 });
+
+// ---------- Decals de la librería ----------
+
+function decalCenter() {
+  const size = car.paintSize;
+  const rect = canvas2d.getBoundingClientRect();
+  if (rect.width > 0 && rect.height > 0) {
+    const point = view2d.clientToDoc(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (point && point.x >= 0 && point.y >= 0 && point.x <= size && point.y <= size) return point;
+  }
+  return { x: size / 2, y: size / 2 };
+}
+
+const decals = createDecals({
+  dialog: document.getElementById('dlg-decals'),
+  isReady: () => app.ready && !paintTool.busy(),
+  generation: () => loadToken,
+  addDecal: (image, decal) => placeImage(image, decal.name, 'layer', decalCenter(), 0, {
+    maxSide: DECAL_MAX_SIDE,
+    decal,
+  }),
+  added: (name) => {
+    tabs.show('layers');
+    say(`Decal añadido: ${name}`);
+    (canvas2d.clientWidth ? canvas2d : canvas3d).focus({ preventScroll: true });
+  },
+});
+
+function openDecals() {
+  if (!app.ready || paintTool.busy()) return;
+  placement.cancel();
+  paintTool.cancel();
+  decals.open();
+}
 
 // ---------- Proyecto y autoguardado ----------
 
@@ -1486,7 +1531,7 @@ function onKey(event) {
     event.preventDefault();
     return;
   }
-  const tool = TOOLS.find((item) => item.kind === 'add' && item.key.toLowerCase() === key);
+  const tool = TOOLS.find((item) => item.kind === 'add' && item.key && item.key.toLowerCase() === key);
   if (tool && !event.repeat) {
     addFromToolbar(tool.id);
     event.preventDefault();
@@ -1497,7 +1542,8 @@ function onKey(event) {
 
 // Logo, número y texto se colocan donde se quiera; las formas se añaden en el centro.
 function addFromToolbar(id) {
-  if (id === 'logo' || id === 'number' || id === 'text') insert[id]();
+  if (id === 'decals') openDecals();
+  else if (id === 'logo' || id === 'number' || id === 'text') insert[id]();
   else addLayer(id);
 }
 

@@ -1,5 +1,5 @@
 // Pruebas de los componentes nuevos de web/js/ui/.
-import { test, assert, assertEqual, assertDeepEqual, assertThrows } from './runner.js';
+import { test, assert, assertEqual, assertDeepEqual, assertThrows, assertRejects } from './runner.js';
 import { colorField } from '../ui/color-field.js';
 import { rangeNumber } from '../ui/range-number.js';
 import { createAlerts } from '../ui/alerts.js';
@@ -17,6 +17,9 @@ import { TOOLS, SYMMETRY } from '../ui/toolbar.js';
 import { createTour } from '../ui/tour.js';
 import { isLocked, setLocked, onChange, scaleWithAspect } from '../ui/aspect-lock.js';
 import { createPropsPanel } from '../ui/props.js';
+import { parseDecalIndex, decalLayer, DECAL_MAX_SIDE } from '../ui/decals.js';
+import { parseSvg, svgRasterSize, readImage } from '../ui/image-import.js';
+import { createStore, createEmptyDoc } from '../editor/store.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -1004,4 +1007,116 @@ test('props: cambiar color de una imagen con casilla, selector #ffffff y tint', 
 
   tip.closest('.tooltip')?.remove();
   body.remove();
+});
+
+test('decals: valida el index.json, descarta entradas malas y acepta PNG en patrocinadores', () => {
+  const valid = JSON.stringify({
+    items: [
+      { id: 'carreras-cuadros', name: 'Bandera a cuadros', file: 'cuadros.svg', recolor: true },
+      { id: 'carreras-lineas', name: 'Líneas', file: 'lineas.svg', recolor: false, extra: 'se ignora' },
+      { id: 'Mayus', name: 'Id malo', file: 'malo.svg', recolor: true },
+      { id: 'carreras-cuadros', name: 'Repetido', file: 'otro.svg', recolor: true },
+      { id: 'carreras-largo', name: 'x'.repeat(41), file: 'largo.svg', recolor: true },
+      { id: 'carreras-vacio', name: '  ', file: 'vacio.svg', recolor: true },
+      { id: 'carreras-ruta', name: 'Ruta', file: '../ruta.svg', recolor: true },
+      { id: 'carreras-mayus', name: 'Mayúscula', file: 'uno.SVG', recolor: true },
+      { id: 'carreras-png', name: 'Png fuera', file: 'logo.png', recolor: true },
+      { id: 'carreras-bool', name: 'Bool', file: 'bool.svg', recolor: 'true' },
+      null,
+      'texto',
+    ],
+  });
+  assertDeepEqual(parseDecalIndex(valid, 'carreras'), [
+    { id: 'carreras-cuadros', name: 'Bandera a cuadros', file: 'cuadros.svg', recolor: true },
+    { id: 'carreras-lineas', name: 'Líneas', file: 'lineas.svg', recolor: false },
+  ]);
+
+  const sponsors = parseDecalIndex(JSON.stringify({
+    items: [
+      { id: 'sponsors-uno', name: 'Uno', file: 'uno.png', recolor: true },
+      { id: 'sponsors-dos', name: 'Dos', file: 'dos.png', recolor: false },
+      { id: 'sponsors-tres', name: 'Tres', file: 'tres.svg', recolor: false },
+    ],
+  }), 'patrocinadores');
+  assertDeepEqual(sponsors.map((item) => item.id), ['sponsors-uno', 'sponsors-tres']);
+
+  assertDeepEqual(parseDecalIndex('{roto', 'carreras'), []);
+  assertDeepEqual(parseDecalIndex('{"items": "x"}', 'carreras'), []);
+  assertDeepEqual(parseDecalIndex([], 'carreras'), []);
+  assertDeepEqual(parseDecalIndex({ items: [{}] }, 'otra'), []);
+});
+
+test('decals: añadir uno crea una capa image con su nombre y el tint correcto', () => {
+  const square = { id: 'carreras-cuadros', name: 'Bandera a cuadros', file: 'cuadros.svg', recolor: true };
+  const layer = decalLayer(square, { asset: 'a1', imageWidth: 512, imageHeight: 512, center: { x: 1024, y: 1024 } });
+  assertEqual(layer.type, 'image');
+  assertEqual(layer.name, 'Bandera a cuadros');
+  assertEqual(layer.props.asset, 'a1');
+  assertEqual(layer.props.w, 400);
+  assertEqual(layer.props.h, 400);
+  assertEqual(layer.props.x, 824);
+  assertEqual(layer.props.y, 824);
+  assertEqual(layer.props.tint, '#ffffff');
+
+  const wide = { id: 'formas-franja', name: 'Franja', file: 'franja.svg', recolor: false };
+  const wideLayer = decalLayer(wide, { asset: 'a2', imageWidth: 1024, imageHeight: 256, center: { x: 500, y: 600 } });
+  assertEqual(wideLayer.props.w, DECAL_MAX_SIDE);
+  assertEqual(wideLayer.props.h, 100);
+  assertEqual(wideLayer.props.x, 300);
+  assertEqual(wideLayer.props.y, 550);
+  assertEqual(wideLayer.props.tint, null);
+
+  // Con el almacén del editor: la capa queda con el nombre del decal y el tinte pedido.
+  const store = createStore(createEmptyDoc('mx52016', 2048));
+  const asset = document.createElement('canvas');
+  asset.width = 4;
+  asset.height = 4;
+  store.dispatch({ type: 'addAsset', id: 'a1', image: asset, name: square.name, mime: 'image/png' });
+  store.dispatch({ type: 'addLayer', layer });
+  const saved = store.getState().doc.layers.find((item) => item.id === store.getState().selectedId);
+  assertEqual(saved.type, 'image');
+  assertEqual(saved.name, square.name);
+  assertEqual(saved.props.tint, '#ffffff');
+  assertEqual(saved.props.rotation, 0);
+});
+
+test('svg: valida el contrato y rechaza scripts, estilos, texto y URL externas', () => {
+  const ok = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">'
+    + '<path d="M10 10h100v100z" fill="#000000"/></svg>';
+  assertDeepEqual(parseSvg(ok), { width: 512, height: 512 });
+  assertDeepEqual(parseSvg(`<?xml version="1.0" encoding="UTF-8"?>${ok}`), { width: 512, height: 512 });
+  const xlink = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">'
+    + '<defs><rect id="a" width="10" height="10"/></defs><use xlink:href="#a"/></svg>';
+  assertDeepEqual(parseSvg(xlink), { width: 512, height: 512 });
+  assertDeepEqual(svgRasterSize(512, 512), { width: 512, height: 512 });
+  assertDeepEqual(svgRasterSize(24, 24), { width: 512, height: 512 });
+  assertDeepEqual(svgRasterSize(1024, 256), { width: 1024, height: 256 });
+
+  const invalid = [
+    ok.replace('</svg>', '<script>alert(1)</script></svg>'),
+    ok.replace('<path', '<style>path{fill:red}</style><path'),
+    ok.replace('fill="#000000"', 'style="fill:red"'),
+    ok.replace('fill="#000000"', 'onload="alert(1)"'),
+    ok.replace('<path', '<text x="1">hola</text><path'),
+    ok.replace('<path', '<image href="https://x/y.png"/><path'),
+    ok.replace('<path', '<use href="https://x/y.svg#a"/><path'),
+    '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">'
+      + '<use xlink:href="https://x/y.svg#a"/></svg>',
+    ok.replace('fill="#000000"', 'fill="url(http://x/y)"'),
+    `<!DOCTYPE svg [<!ENTITY x "y">]>${ok}`,
+    '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0" fill="#000"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512"><path d="M0 0" fill="#000"/></svg>',
+    '',
+  ];
+  for (const text of invalid) assertThrows(() => parseSvg(text));
+});
+
+test('image-import: readImage acepta un SVG válido y rechaza uno no permitido', async () => {
+  const ok = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">'
+    + '<rect x="64" y="64" width="384" height="384" fill="#000000"/></svg>';
+  const image = await readImage(new File([ok], 'logo.svg', { type: 'image/svg+xml' }));
+  assertEqual(image.width, 512);
+  assertEqual(image.height, 512);
+  const bad = ok.replace('</svg>', '<script>alert(1)</script></svg>');
+  await assertRejects(() => readImage(new File([bad], 'malo.svg', { type: 'image/svg+xml' })));
 });

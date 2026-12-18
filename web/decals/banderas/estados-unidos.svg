@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400">
+  <defs>
+    <polygon id="us-star" points="0,-12.32 2.77,-3.81 11.72,-3.81 4.48,1.45 7.24,9.97 0,4.71 -7.24,9.97 -4.48,1.45 -11.72,-3.81 -2.77,-3.81" fill="#ffffff"/>
+  </defs>
+  <rect width="760" height="400" fill="#ffffff"/>
+  <rect width="760" height="30.77" fill="#b22234"/>
+  <rect y="61.54" width="760" height="30.77" fill="#b22234"/>
+  <rect y="123.08" width="760" height="30.77" fill="#b22234"/>
+  <rect y="184.62" width="760" height="30.77" fill="#b22234"/>
+  <rect y="246.15" width="760" height="30.77" fill="#b22234"/>
+  <rect y="307.69" width="760" height="30.77" fill="#b22234"/>
+  <rect y="369.23" width="760" height="30.77" fill="#b22234"/>
+  <rect width="304" height="215.38" fill="#3c3b6e"/>
+  <use href="#us-star" x="25.33" y="21.54"/>
+  <use href="#us-star" x="76" y="21.54"/>
+  <use href="#us-star" x="126.67" y="21.54"/>
+  <use href="#us-star" x="177.33" y="21.54"/>
+  <use href="#us-star" x="228" y="21.54"/>
+  <use href="#us-star" x="278.67" y="21.54"/>
+  <use href="#us-star" x="50.67" y="43.08"/>
+  <use href="#us-star" x="101.33" y="43.08"/>
+  <use href="#us-star" x="152" y="43.08"/>
+  <use href="#us-star" x="202.67" y="43.08"/>
+  <use href="#us-star" x="253.33" y="43.08"/>
+  <use href="#us-star" x="25.33" y="64.62"/>
+  <use href="#us-star" x="76" y="64.62"/>
+  <use href="#us-star" x="126.67" y="64.62"/>
+  <use href="#us-star" x="177.33" y="64.62"/>
+  <use href="#us-star" x="228" y="64.62"/>
+  <use href="#us-star" x="278.67" y="64.62"/>
+  <use href="#us-star" x="50.67" y="86.15"/>
+  <use href="#us-star" x="101.33" y="86.15"/>
+  <use href="#us-star" x="152" y="86.15"/>
+  <use href="#us-star" x="202.67" y="86.15"/>
+  <use href="#us-star" x="253.33" y="86.15"/>
+  <use href="#us-star" x="25.33" y="107.69"/>
+  <use href="#us-star" x="76" y="107.69"/>
+  <use href="#us-star" x="126.67" y="107.69"/>
+  <use href="#us-star" x="177.33" y="107.69"/>
+  <use href="#us-star" x="228" y="107.69"/>
+  <use href="#us-star" x="278.67" y="107.69"/>
+  <use href="#us-star" x="50.67" y="129.23"/>
+  <use href="#us-star" x="101.33" y="129.23"/>
+  <use href="#us-star" x="152" y="129.23"/>
+  <use href="#us-star" x="202.67" y="129.23"/>
+  <use href="#us-star" x="253.33" y="129.23"/>
+  <use href="#us-star" x="25.33" y="150.77"/>
+  <use href="#us-star" x="76" y="150.77"/>
+  <use href="#us-star" x="126.67" y="150.77"/>
+  <use href="#us-star" x="177.33" y="150.77"/>
+  <use href="#us-star" x="228" y="150.77"/>
+  <use href="#us-star" x="278.67" y="150.77"/>
+  <use href="#us-star" x="50.67" y="172.31"/>
+  <use href="#us-star" x="101.33" y="172.31"/>
+  <use href="#us-star" x="152" y="172.31"/>
+  <use href="#us-star" x="202.67" y="172.31"/>
+  <use href="#us-star" x="253.33" y="172.31"/>
+  <use href="#us-star" x="25.33" y="193.85"/>
+  <use href="#us-star" x="76" y="193.85"/>
+  <use href="#us-star" x="126.67" y="193.85"/>
+  <use href="#us-star" x="177.33" y="193.85"/>
+  <use href="#us-star" x="228" y="193.85"/>
+  <use href="#us-star" x="278.67" y="193.85"/>
+</svg>

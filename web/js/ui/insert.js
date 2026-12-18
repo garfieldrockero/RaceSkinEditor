@@ -8,10 +8,11 @@ const FONT = 'Arial Black';
 const TEXT_SIZE = 160;
 const NUMBER_HEIGHT = 0.85; // del alto del hueco
 const SLOT_SCAN = 512;
-const IMAGE_TYPES = new Set(['image/png', 'image/jpeg']);
+const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/svg+xml']);
+const IMAGE_NAME_RE = /\.(png|jpe?g|svg)$/i;
 const PLACE_HINT = 'Haz clic en la plantilla o en el coche para colocarlo. Esc cancela.';
 const SLOT_HINT = 'Haz clic en un hueco resaltado de la plantilla, o en el coche. Esc cancela.';
-const ONLY_IMAGES = 'Solo se pueden soltar o pegar imágenes PNG o JPG.';
+const ONLY_IMAGES = 'Solo se pueden soltar o pegar imágenes PNG, JPG o SVG.';
 
 const SIDE_MARGIN = 0.16; // de la plantilla: más cerca del eje están el techo y el capó
 
@@ -355,7 +356,7 @@ export function createInsert(api) {
   }
 
   async function addFiles(files, pointer, pasted) {
-    const images = files.filter((file) => IMAGE_TYPES.has(file.type));
+    const images = files.filter((file) => IMAGE_TYPES.has(file.type) || IMAGE_NAME_RE.test(file.name));
     if (!images.length) {
       api.fail(ONLY_IMAGES);
       return;

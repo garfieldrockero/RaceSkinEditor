@@ -167,7 +167,7 @@
 </div>
 <input id="image-file" type="file" accept="image/png,image/jpeg" hidden>
 <input id="project-file" type="file" accept=".skinproj" hidden>
-<input id="logo-file" type="file" accept="image/png,image/jpeg" hidden>
+<input id="logo-file" type="file" accept="image/png,image/jpeg,image/svg+xml,.svg" hidden>
 
 <dialog id="dlg-number" class="dialog dialog-number" aria-labelledby="dlg-number-title">
   <div class="dialog-head">
@@ -381,6 +381,30 @@
         <dt><kbd>Ctrl+S</kbd></dt><dd>Guardar el proyecto</dd>
       </dl>
     </section>
+  </div>
+</dialog>
+
+<dialog id="dlg-decals" class="dialog dialog-decals" aria-labelledby="dlg-decals-title">
+  <div class="dialog-head">
+    <h2 id="dlg-decals-title">Decals</h2>
+    <button type="button" class="btn btn-icon btn-ghost" data-close-dialog aria-label="Cerrar"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/icons.svg#i-close"></use></svg></button>
+  </div>
+  <div class="dialog-body decals-body">
+    <div class="decals-toolbar">
+      <div class="decals-tabs" role="tablist" aria-label="Categorías de decals" data-field="decal-tabs"></div>
+      <div class="decals-search">
+        <label class="visually-hidden" for="decal-search">Buscar decals por nombre</label>
+        <input id="decal-search" class="input" type="search" placeholder="Buscar por nombre" autocomplete="off" spellcheck="false" autofocus data-field="decal-search">
+      </div>
+    </div>
+    <div id="decal-panel" class="decals-panel" role="tabpanel" aria-labelledby="decal-tab-carreras" data-field="decal-panel">
+      <p class="decals-status" role="status" data-field="decal-status"></p>
+      <ul class="decals-grid" role="list" aria-label="Decals de la categoría" data-field="decal-grid"></ul>
+      <p class="decals-empty" data-field="decal-empty" hidden>No hay decals en esta categoría</p>
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <button type="button" class="btn" data-close-dialog>Cerrar</button>
   </div>
 </dialog>
 

@@ -49,6 +49,10 @@
   --template-line: #3b424c;
   --template-zone-off: #000000;
 
+  /* Tablero claro de las miniaturas de decals: deja ver los trazos negros y el alfa */
+  --decal-paper: #d8dce2;
+  --decal-paper-alt: #c2c8d0;
+
   /* Zonas de la plantilla que no salen en 3D: rayas tenues en reposo (gris medio, se ven sobre claro y
      sobre oscuro sin cambiar el color) y velo con rayas marcadas al colocar algo */
   --uncovered-hatch: rgb(128 138 152 / 0.3);

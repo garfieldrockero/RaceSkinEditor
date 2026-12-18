@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400">
+  <defs>
+    <clipPath id="saltire">
+      <path d="M400,200 h400 v200 z v200 h-400 z h-400 v-200 z v-200 h400 z"/>
+    </clipPath>
+  </defs>
+  <rect width="800" height="400" fill="#012169"/>
+  <path d="M0,0 L800,400 M800,0 L0,400" fill="none" stroke="#ffffff" stroke-width="80"/>
+  <path d="M0,0 L800,400 M800,0 L0,400" fill="none" stroke="#c8102e" stroke-width="53.333" clip-path="url(#saltire)"/>
+  <path d="M400,0 V400 M0,200 H800" fill="none" stroke="#ffffff" stroke-width="133.333"/>
+  <path d="M400,0 V400 M0,200 H800" fill="none" stroke="#c8102e" stroke-width="80"/>
+</svg>

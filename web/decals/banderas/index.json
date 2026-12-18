@@ -1,0 +1,26 @@
+{
+  "items": [
+    { "id": "banderas-espana", "name": "España", "file": "espana.svg", "recolor": false },
+    { "id": "banderas-portugal", "name": "Portugal", "file": "portugal.svg", "recolor": false },
+    { "id": "banderas-francia", "name": "Francia", "file": "francia.svg", "recolor": false },
+    { "id": "banderas-italia", "name": "Italia", "file": "italia.svg", "recolor": false },
+    { "id": "banderas-alemania", "name": "Alemania", "file": "alemania.svg", "recolor": false },
+    { "id": "banderas-reino-unido", "name": "Reino Unido", "file": "reino-unido.svg", "recolor": false },
+    { "id": "banderas-irlanda", "name": "Irlanda", "file": "irlanda.svg", "recolor": false },
+    { "id": "banderas-paises-bajos", "name": "Países Bajos", "file": "paises-bajos.svg", "recolor": false },
+    { "id": "banderas-belgica", "name": "Bélgica", "file": "belgica.svg", "recolor": false },
+    { "id": "banderas-suiza", "name": "Suiza", "file": "suiza.svg", "recolor": false },
+    { "id": "banderas-austria", "name": "Austria", "file": "austria.svg", "recolor": false },
+    { "id": "banderas-suecia", "name": "Suecia", "file": "suecia.svg", "recolor": false },
+    { "id": "banderas-noruega", "name": "Noruega", "file": "noruega.svg", "recolor": false },
+    { "id": "banderas-finlandia", "name": "Finlandia", "file": "finlandia.svg", "recolor": false },
+    { "id": "banderas-dinamarca", "name": "Dinamarca", "file": "dinamarca.svg", "recolor": false },
+    { "id": "banderas-polonia", "name": "Polonia", "file": "polonia.svg", "recolor": false },
+    { "id": "banderas-estados-unidos", "name": "Estados Unidos", "file": "estados-unidos.svg", "recolor": false },
+    { "id": "banderas-mexico", "name": "México", "file": "mexico.svg", "recolor": false },
+    { "id": "banderas-argentina", "name": "Argentina", "file": "argentina.svg", "recolor": false },
+    { "id": "banderas-brasil", "name": "Brasil", "file": "brasil.svg", "recolor": false },
+    { "id": "banderas-japon", "name": "Japón", "file": "japon.svg", "recolor": false },
+    { "id": "banderas-australia", "name": "Australia", "file": "australia.svg", "recolor": false }
+  ]
+}

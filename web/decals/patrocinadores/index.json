@@ -1,0 +1,100 @@
+{
+  "items": [
+    {
+      "id": "patrocinadores-korvax",
+      "name": "KORVAX",
+      "file": "korvax.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-nitrova",
+      "name": "NITROVA",
+      "file": "nitrova.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-turbex-fuel",
+      "name": "TURBEX FUEL",
+      "file": "turbex-fuel.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-griplon-tyres",
+      "name": "GRIPLON TYRES",
+      "file": "griplon-tyres.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-volteka",
+      "name": "VOLTEKA",
+      "file": "volteka.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-stradix",
+      "name": "STRADIX",
+      "file": "stradix.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-zentra-brakes",
+      "name": "ZENTRA BRAKES",
+      "file": "zentra-brakes.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-ferrolux",
+      "name": "FERROLUX",
+      "file": "ferrolux.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-quantix-energy",
+      "name": "QUANTIX ENERGY",
+      "file": "quantix-energy.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-maxdrift",
+      "name": "MAXDRIFT",
+      "file": "maxdrift.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-pyronex-oil",
+      "name": "PYRONEX OIL",
+      "file": "pyronex-oil.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-velocira",
+      "name": "VELOCIRA",
+      "file": "velocira.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-torkana",
+      "name": "TORKANA",
+      "file": "torkana.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-hexagrip",
+      "name": "HEXAGRIP",
+      "file": "hexagrip.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-bravolt",
+      "name": "BRAVOLT",
+      "file": "bravolt.png",
+      "recolor": true
+    },
+    {
+      "id": "patrocinadores-skyrace-parts",
+      "name": "SKYRACE PARTS",
+      "file": "skyrace-parts.png",
+      "recolor": true
+    }
+  ]
+}

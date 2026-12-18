@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400">
+  <defs>
+    <clipPath id="canton">
+      <rect width="400" height="200"/>
+    </clipPath>
+    <clipPath id="saltire">
+      <path d="M200,100 h200 v100 z v100 h-200 z h-200 v-100 z v-100 h200 z"/>
+    </clipPath>
+    <polygon id="star7big" points="0,-60 13.02,-27.03 46.91,-37.41 29.25,-6.68 58.5,13.35 23.45,18.7 26.03,54.06 0,30 -26.03,54.06 -23.45,18.7 -58.5,13.35 -29.25,-6.68 -46.91,-37.41 -13.02,-27.03" fill="#ffffff"/>
+    <polygon id="star7" points="0,-29 6.29,-13.06 22.67,-18.08 14.14,-3.23 28.27,6.45 11.34,9.04 12.58,26.13 0,14.5 -12.58,26.13 -11.34,9.04 -28.27,6.45 -14.14,-3.23 -22.67,-18.08 -6.29,-13.06" fill="#ffffff"/>
+    <polygon id="star5" points="0,-18 4.04,-5.57 17.12,-5.56 6.54,2.13 10.58,14.56 0,6.88 -10.58,14.56 -6.54,2.13 -17.12,-5.56 -4.04,-5.57" fill="#ffffff"/>
+  </defs>
+  <rect width="800" height="400" fill="#012169"/>
+  <g clip-path="url(#canton)">
+    <rect width="400" height="200" fill="#012169"/>
+    <path d="M0,0 L400,200 M400,0 L0,200" fill="none" stroke="#ffffff" stroke-width="40"/>
+    <path d="M0,0 L400,200 M400,0 L0,200" fill="none" stroke="#c8102e" stroke-width="26.667" clip-path="url(#saltire)"/>
+    <path d="M200,0 V200 M0,100 H400" fill="none" stroke="#ffffff" stroke-width="66.667"/>
+    <path d="M200,0 V200 M0,100 H400" fill="none" stroke="#c8102e" stroke-width="40"/>
+  </g>
+  <use href="#star7big" x="200" y="300"/>
+  <use href="#star7" x="600" y="74"/>
+  <use href="#star7" x="486" y="172"/>
+  <use href="#star7" x="686" y="172"/>
+  <use href="#star7" x="600" y="292"/>
+  <use href="#star5" x="646" y="236"/>
+</svg>
