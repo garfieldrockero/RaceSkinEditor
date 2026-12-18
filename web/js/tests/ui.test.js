@@ -1009,7 +1009,7 @@ test('props: cambiar color de una imagen con casilla, selector #ffffff y tint', 
   body.remove();
 });
 
-test('decals: valida el index.json, descarta entradas malas y acepta PNG en patrocinadores', () => {
+test('decals: valida el index.json, descarta entradas malas y acepta PNG del mosaico', () => {
   const valid = JSON.stringify({
     items: [
       { id: 'carreras-cuadros', name: 'Bandera a cuadros', file: 'cuadros.svg', recolor: true },
@@ -1020,7 +1020,8 @@ test('decals: valida el index.json, descarta entradas malas y acepta PNG en patr
       { id: 'carreras-vacio', name: '  ', file: 'vacio.svg', recolor: true },
       { id: 'carreras-ruta', name: 'Ruta', file: '../ruta.svg', recolor: true },
       { id: 'carreras-mayus', name: 'Mayúscula', file: 'uno.SVG', recolor: true },
-      { id: 'carreras-png', name: 'Png fuera', file: 'logo.png', recolor: true },
+      { id: 'carreras-png', name: 'Png', file: 'logo.png', recolor: true },
+      { id: 'carreras-png-color', name: 'Png color', file: 'color.png', recolor: false },
       { id: 'carreras-bool', name: 'Bool', file: 'bool.svg', recolor: 'true' },
       null,
       'texto',
@@ -1029,7 +1030,24 @@ test('decals: valida el index.json, descarta entradas malas y acepta PNG en patr
   assertDeepEqual(parseDecalIndex(valid, 'carreras'), [
     { id: 'carreras-cuadros', name: 'Bandera a cuadros', file: 'cuadros.svg', recolor: true },
     { id: 'carreras-lineas', name: 'Líneas', file: 'lineas.svg', recolor: false },
+    { id: 'carreras-png', name: 'Png', file: 'logo.png', recolor: true },
   ]);
+
+  const forms = parseDecalIndex(JSON.stringify({
+    items: [
+      { id: 'formas-llamas', name: 'Llamas', file: 'llamas.png', recolor: true },
+      { id: 'formas-ala', name: 'Ala', file: 'ala.svg', recolor: true },
+    ],
+  }), 'formas');
+  assertDeepEqual(forms.map((item) => item.id), ['formas-llamas', 'formas-ala']);
+
+  const flags = parseDecalIndex(JSON.stringify({
+    items: [
+      { id: 'banderas-uno', name: 'Uno', file: 'uno.png', recolor: false },
+      { id: 'banderas-dos', name: 'Dos', file: 'dos.svg', recolor: false },
+    ],
+  }), 'banderas');
+  assertDeepEqual(flags.map((item) => item.id), ['banderas-dos']);
 
   const sponsors = parseDecalIndex(JSON.stringify({
     items: [

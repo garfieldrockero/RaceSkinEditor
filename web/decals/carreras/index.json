@@ -1,6 +1,6 @@
 {
   "items": [
-    {"id": "carreras-cuadros-onda", "name": "Bandera a cuadros ondeando", "file": "cuadros-onda.svg", "recolor": true},
+    {"id": "carreras-cuadros-onda", "name": "Bandera a cuadros ondeando", "file": "cuadros-onda.png", "recolor": true},
     {"id": "carreras-cuadros", "name": "Bandera a cuadros", "file": "cuadros.svg", "recolor": true},
     {"id": "carreras-placa-redonda", "name": "Placa de dorsal redonda", "file": "placa-redonda.svg", "recolor": true},
     {"id": "carreras-placa-rectangular", "name": "Placa de dorsal rectangular", "file": "placa-rectangular.svg", "recolor": true},
@@ -11,9 +11,9 @@
     {"id": "carreras-franja-cuna", "name": "Franja en cuña", "file": "franja-cuna.svg", "recolor": true},
     {"id": "carreras-estrella", "name": "Estrella de cinco puntas", "file": "estrella.svg", "recolor": true},
     {"id": "carreras-estrella-estela", "name": "Estrella con estela", "file": "estrella-estela.svg", "recolor": true},
-    {"id": "carreras-laurel", "name": "Corona de laurel", "file": "laurel.svg", "recolor": true},
-    {"id": "carreras-trofeo", "name": "Trofeo", "file": "trofeo.svg", "recolor": true},
-    {"id": "carreras-casco", "name": "Casco visto de lado", "file": "casco.svg", "recolor": true},
+    {"id": "carreras-laurel", "name": "Corona de laurel", "file": "laurel.png", "recolor": true},
+    {"id": "carreras-trofeo", "name": "Trofeo", "file": "trofeo.png", "recolor": true},
+    {"id": "carreras-casco", "name": "Casco visto de lado", "file": "casco.png", "recolor": true},
     {"id": "carreras-texto-racing", "name": "Texto RACING", "file": "texto-racing.svg", "recolor": true},
     {"id": "carreras-texto-team", "name": "Texto TEAM", "file": "texto-team.svg", "recolor": true},
     {"id": "carreras-texto-race-team", "name": "Texto RACE TEAM", "file": "texto-race-team.svg", "recolor": true},

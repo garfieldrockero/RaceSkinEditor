@@ -13,6 +13,7 @@ export const DECAL_MAX_SIDE = 400;
 export const DECALS_EMPTY = 'No hay decals en esta categoría';
 
 const CATEGORY_IDS = new Set(DECAL_CATEGORIES.map((category) => category.id));
+const PNG_CATEGORIES = new Set(['patrocinadores', 'formas', 'carreras']);
 const ID_RE = /^[a-z0-9-]{1,48}$/;
 const NAME_MAX = 40;
 const FILE_RE = /^[a-z0-9-]{1,40}\.(svg|png)$/;
@@ -52,8 +53,8 @@ export function parseDecalIndex(raw, category) {
     if (typeof file !== 'string' || !FILE_RE.test(file)) continue;
     if (typeof recolor !== 'boolean') continue;
     const isPng = file.endsWith('.png');
-    // El PNG solo vale en patrocinadores y siempre es de un color (se recolorea con el tinte).
-    if (isPng && (category !== 'patrocinadores' || !recolor)) continue;
+    // El PNG del mosaico vale en patrocinadores, formas y carreras, y siempre es de un color.
+    if (isPng && (!PNG_CATEGORIES.has(category) || !recolor)) continue;
     seen.add(id);
     items.push({ id, name, file, recolor });
   }

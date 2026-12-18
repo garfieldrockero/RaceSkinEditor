@@ -1,18 +1,19 @@
 {
   "items": [
-    {"id": "formas-llamas", "name": "Llamas", "file": "llamas.svg", "recolor": true},
-    {"id": "formas-llama", "name": "Llama individual", "file": "llama.svg", "recolor": true},
-    {"id": "formas-rayo", "name": "Rayo", "file": "rayo.svg", "recolor": true},
-    {"id": "formas-salpicadura", "name": "Salpicadura de pintura", "file": "salpicadura.svg", "recolor": true},
-    {"id": "formas-esquirlas", "name": "Esquirlas", "file": "esquirlas.svg", "recolor": true},
+    {"id": "formas-llamas", "name": "Llamas", "file": "llamas.png", "recolor": true},
+    {"id": "formas-llama", "name": "Llama individual", "file": "llama.png", "recolor": true},
+    {"id": "formas-rayo", "name": "Rayo", "file": "rayo.png", "recolor": true},
+    {"id": "formas-salpicadura", "name": "Salpicadura de pintura", "file": "salpicadura.png", "recolor": true},
+    {"id": "formas-esquirlas", "name": "Esquirlas", "file": "esquirlas.png", "recolor": true},
     {"id": "formas-hexagonos", "name": "Panal de hexágonos", "file": "hexagonos.svg", "recolor": true},
     {"id": "formas-circulos-concentricos", "name": "Círculos concéntricos", "file": "circulos-concentricos.svg", "recolor": true},
-    {"id": "formas-punto-mira", "name": "Punto de mira", "file": "punto-mira.svg", "recolor": true},
-    {"id": "formas-tribal-espiral", "name": "Tribal en espiral", "file": "tribal-espiral.svg", "recolor": true},
-    {"id": "formas-tribal-alargado", "name": "Tribal alargado", "file": "tribal-alargado.svg", "recolor": true},
-    {"id": "formas-ala", "name": "Ala estilizada", "file": "ala.svg", "recolor": true},
-    {"id": "formas-garra", "name": "Arañazo de garra", "file": "garra.svg", "recolor": true},
-    {"id": "formas-estela", "name": "Estela de velocidad", "file": "estela.svg", "recolor": true},
-    {"id": "formas-triangulos", "name": "Triángulos en degradado", "file": "triangulos.svg", "recolor": true}
+    {"id": "formas-punto-mira", "name": "Punto de mira", "file": "punto-mira.png", "recolor": true},
+    {"id": "formas-tribal-espiral", "name": "Tribal en espiral", "file": "tribal-espiral.png", "recolor": true},
+    {"id": "formas-tribal-alargado", "name": "Tribal alargado", "file": "tribal-alargado.png", "recolor": true},
+    {"id": "formas-ala", "name": "Ala estilizada", "file": "ala.png", "recolor": true},
+    {"id": "formas-garra", "name": "Arañazo de garra", "file": "garra.png", "recolor": true},
+    {"id": "formas-estela", "name": "Estela de velocidad", "file": "estela.png", "recolor": true},
+    {"id": "formas-triangulos", "name": "Triángulos en degradado", "file": "triangulos.svg", "recolor": true},
+    {"id": "formas-semitono", "name": "Semitono", "file": "semitono.png", "recolor": true}
   ]
 }
